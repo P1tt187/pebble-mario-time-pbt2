@@ -156,6 +156,8 @@ static void load_background(void) {
   }
   if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
   s_bg_bmp = gbitmap_create_with_resource(id);
+  APP_LOG(APP_LOG_LEVEL_INFO, "bg: mode=%d hour=%d res=%u bmp=%s",
+          s_background_mode, hour, (unsigned)id, s_bg_bmp ? "ok" : "NULL");
   layer_mark_dirty(s_bg_layer);
 }
 
@@ -176,6 +178,8 @@ static void load_character(void) {
       s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_MARIO_JUMP);
       break;
   }
+  APP_LOG(APP_LOG_LEVEL_INFO, "char: mode=%d normal=%s jump=%s",
+          s_character, s_mario_normal_bmp ? "ok" : "NULL", s_mario_jump_bmp ? "ok" : "NULL");
   layer_mark_dirty(s_mario_layer);
 }
 
@@ -208,6 +212,8 @@ static void load_weather_icon(void) {
     default: break;
   }
   s_weather_bmp = gbitmap_create_with_resource(id);
+  APP_LOG(APP_LOG_LEVEL_INFO, "weather: icon_id=%d res=%u bmp=%s",
+          icon_id, (unsigned)id, s_weather_bmp ? "ok" : "NULL");
   layer_mark_dirty(s_left_layer);
 }
 
@@ -544,6 +550,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     s_weather_icon_id = t->value->int8;
     t = dict_find(iter, MESSAGE_KEY_weather_temperature);
     if (t) s_weather_temperature = t->value->int8;
+    APP_LOG(APP_LOG_LEVEL_INFO, "inbox: weather_icon_id=%d temp=%d",
+            s_weather_icon_id, s_weather_temperature);
     s_weather_last_update = time(NULL);
     changed_weather = true;
     persist_write_int(PERSIST_WEATHER_LAST_UPDATE, s_weather_last_update);
@@ -578,20 +586,11 @@ static void window_load(Window *window) {
   GRect bounds = layer_get_bounds(root);
 
   load_config();
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: config loaded");
 
-  s_digit_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_DIGITS_34));
-  s_small_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_SMALL_11));
-
-  s_block_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BLOCK);
-  s_watch_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_WATCH_BATTERY);
-  s_charging_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BATTERY_CHARGING);
-  s_no_phone_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_NO_PHONE);
-  s_phone_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY);
-  s_phone_battery_unknown_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY_UNKNOWN);
-  load_character();
-  load_weather_icon();
-  load_background();
-
+  // Create ALL layers before loading bitmaps: load_character(),
+  // load_weather_icon() and load_background() call layer_mark_dirty()
+  // on them; on the real device those pointers must not be NULL yet.
   s_bg_layer = layer_create(bounds);
   layer_set_update_proc(s_bg_layer, draw_background);
   layer_add_child(root, s_bg_layer);
@@ -615,6 +614,26 @@ static void window_load(Window *window) {
   s_mario_layer = layer_create(GRect(MARIO_X, MARIO_GROUND_Y, MARIO_SIZE, MARIO_SIZE));
   layer_set_update_proc(s_mario_layer, draw_mario);
   layer_add_child(root, s_mario_layer);
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: layers created");
+
+  s_digit_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_DIGITS_34));
+  s_small_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_SMALL_11));
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: fonts loaded (%p, %p)", (void *)s_digit_font, (void *)s_small_font);
+
+  s_block_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BLOCK);
+  s_watch_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_WATCH_BATTERY);
+  s_charging_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BATTERY_CHARGING);
+  s_no_phone_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_NO_PHONE);
+  s_phone_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY);
+  s_phone_battery_unknown_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY_UNKNOWN);
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: static bitmaps loaded");
+
+  load_character();
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: character loaded");
+  load_weather_icon();
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: weather icon loaded");
+  load_background();
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: background loaded");
 
   time_t now = time(NULL);
   struct tm *t = localtime(&now);

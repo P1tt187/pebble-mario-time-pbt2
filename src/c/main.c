@@ -548,6 +548,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (t) {
     bool was = s_show_phone_battery;
     s_show_phone_battery = t->value->int8 != 0;
+    APP_LOG(APP_LOG_LEVEL_INFO, "inbox: show_phone_battery %d -> %d (unknown bmp %s)",
+            was, s_show_phone_battery, s_phone_battery_unknown_bmp ? "set" : "NULL");
     persist_write_bool(PERSIST_SHOW_PHONE_BATTERY, s_show_phone_battery);
     if (s_show_phone_battery && !was) {
       // Option just switched on: show the battery immediately instead

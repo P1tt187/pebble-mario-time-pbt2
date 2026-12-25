@@ -30,7 +30,7 @@
 #define PERSIST_VIBE_HOUR 5
 #define PERSIST_BACKGROUND 6
 #define PERSIST_CHARACTER 7
-#define PERSIST_LEFT_INFO_MODE 8
+
 #define PERSIST_WEATHER_LAST_UPDATE 9
 #define PERSIST_WEATHER_ICON_ID 10
 #define PERSIST_WEATHER_TEMPERATURE 11
@@ -90,7 +90,6 @@ static int s_battery_percent = 100;
 static bool s_charging = false;
 static bool s_phone_connected = true;
 static int s_phone_battery_level = -1;
-static bool s_tap_subscribed = false;
 static int s_background_hour = -1;
 
 static bool s_show_no_phone = true;
@@ -101,7 +100,7 @@ static bool s_vibe = false;
 static bool s_vibe_hour = false;
 static int s_background_mode = 0;   // 0=auto, 1=day, 2=night, 3=underground, 4=castle
 static int s_character = 0;         // 0=Mario, 1=Luigi, 2=Bowser
-static int s_left_info_mode = 0;    // 0=weather, 1=phone battery
+
 static int s_weather_icon_id = -1;
 static int s_weather_temperature = -100;
 static time_t s_weather_last_update = 0;
@@ -285,8 +284,7 @@ static void draw_left_info(Layer *layer, GContext *ctx) {
     return;
   }
 
-  if ((s_show_weather && !s_show_phone_battery) ||
-      (s_show_weather && s_left_info_mode == 0)) {
+  if (s_show_weather) {
     if (s_weather_bmp) {
       GRect r = gbitmap_get_bounds(s_weather_bmp);
       r.origin.x = 4;
@@ -296,28 +294,32 @@ static void draw_left_info(Layer *layer, GContext *ctx) {
     if (s_weather_temperature > -100) {
       draw_tiny_digits(ctx, s_weather_temperature, 25, 4);
     }
-  } else if (s_show_phone_battery) {
+  }
+  // With both options enabled the phone battery stacks below the weather
+  // icon instead of tap-switching against it, so both read at a glance.
+  if (s_show_phone_battery) {
+    int bat_y = s_show_weather ? 24 : 4;
     if (s_phone_battery_level >= 0) {
       if (s_phone_battery_bmp) {
         GRect r = gbitmap_get_bounds(s_phone_battery_bmp);
         r.origin.x = 4;
-        r.origin.y = 4;
+        r.origin.y = bat_y;
         graphics_draw_bitmap_in_rect(ctx, s_phone_battery_bmp, r);
       }
       // The charge bar must fill exactly the hollow interior of the
       // 31x13 battery symbol: x=11..27 (17 px), y=1..11 (11 px),
-      // relative to the bitmap origin at (4, 4). Width scales with the
-      // level so the bar never grows beyond the symbol.
+      // relative to the bitmap origin. Width scales with the level so
+      // the bar never grows beyond the symbol.
       int level = s_phone_battery_level;
       if (level > 100) level = 100;
       if (level < 0) level = 0;
       graphics_context_set_fill_color(ctx, GColorWhite);
-      graphics_fill_rect(ctx, GRect(4 + 11, 4 + 1, (level * 17) / 100, 11),
+      graphics_fill_rect(ctx, GRect(4 + 11, bat_y + 1, (level * 17) / 100, 11),
                          0, GCornerNone);
     } else if (s_phone_battery_unknown_bmp) {
       GRect r = gbitmap_get_bounds(s_phone_battery_unknown_bmp);
       r.origin.x = 4;
-      r.origin.y = 4;
+      r.origin.y = bat_y;
       graphics_draw_bitmap_in_rect(ctx, s_phone_battery_unknown_bmp, r);
     }
   }
@@ -506,32 +508,7 @@ static void connection_handler(bool connected) {
   layer_mark_dirty(s_left_layer);
 }
 
-static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
-  (void)axis;
-  (void)direction;
-  if (s_show_weather && s_show_phone_battery) {
-    s_left_info_mode ^= 1;
-    layer_mark_dirty(s_left_layer);
-    persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
-  }
-}
 
-// The tap service is only meaningful while BOTH weather and phone
-// battery are shown (it switches the left slot between them). Options
-// can be changed at runtime via the settings page, so the subscription
-// must follow the options, not just the launch state.
-static void update_tap_subscription(void) {
-  bool want = s_show_weather && s_show_phone_battery;
-  if (want && !s_tap_subscribed) {
-    accel_tap_service_subscribe(accel_tap_handler);
-    s_tap_subscribed = true;
-    APP_LOG(APP_LOG_LEVEL_INFO, "tap: subscribed");
-  } else if (!want && s_tap_subscribed) {
-    accel_tap_service_unsubscribe();
-    s_tap_subscribed = false;
-    APP_LOG(APP_LOG_LEVEL_INFO, "tap: unsubscribed");
-  }
-}
 
 static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   (void)context;
@@ -546,20 +523,10 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
 
   t = dict_find(iter, MESSAGE_KEY_show_phone_battery);
   if (t) {
-    bool was = s_show_phone_battery;
     s_show_phone_battery = t->value->int8 != 0;
-    APP_LOG(APP_LOG_LEVEL_INFO, "inbox: show_phone_battery %d -> %d (unknown bmp %s)",
-            was, s_show_phone_battery, s_phone_battery_unknown_bmp ? "set" : "NULL");
+    APP_LOG(APP_LOG_LEVEL_INFO, "inbox: show_phone_battery -> %d (unknown bmp %s)",
+            s_show_phone_battery, s_phone_battery_unknown_bmp ? "set" : "NULL");
     persist_write_bool(PERSIST_SHOW_PHONE_BATTERY, s_show_phone_battery);
-    if (s_show_phone_battery && !was) {
-      // Option just switched on: show the battery immediately instead
-      // of waiting for a tap the user does not know about yet.
-      s_left_info_mode = 1;
-      persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
-    } else if (was && !s_show_phone_battery) {
-      s_left_info_mode = 0;
-      persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
-    }
   }
 
   t = dict_find(iter, MESSAGE_KEY_show_weather);
@@ -608,7 +575,6 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (changed_bg) load_background();
   if (changed_char) load_character();
   if (changed_weather) load_weather_icon();
-  update_tap_subscription();
   layer_mark_dirty(s_left_layer);
   layer_mark_dirty(s_top_layer);
 }
@@ -622,7 +588,7 @@ static void load_config(void) {
   if (persist_exists(PERSIST_VIBE_HOUR)) s_vibe_hour = persist_read_bool(PERSIST_VIBE_HOUR);
   if (persist_exists(PERSIST_BACKGROUND)) s_background_mode = persist_read_int(PERSIST_BACKGROUND);
   if (persist_exists(PERSIST_CHARACTER)) s_character = persist_read_int(PERSIST_CHARACTER);
-  if (persist_exists(PERSIST_LEFT_INFO_MODE)) s_left_info_mode = persist_read_int(PERSIST_LEFT_INFO_MODE);
+
   if (persist_exists(PERSIST_WEATHER_LAST_UPDATE)) s_weather_last_update = persist_read_int(PERSIST_WEATHER_LAST_UPDATE);
   if (persist_exists(PERSIST_WEATHER_ICON_ID)) s_weather_icon_id = persist_read_int(PERSIST_WEATHER_ICON_ID);
   if (persist_exists(PERSIST_WEATHER_TEMPERATURE)) s_weather_temperature = persist_read_int(PERSIST_WEATHER_TEMPERATURE);
@@ -634,7 +600,6 @@ static void window_load(Window *window) {
 
   load_config();
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: config loaded");
-  update_tap_subscription();
 
   // Create ALL layers before loading bitmaps: load_character(),
   // load_weather_icon() and load_background() call layer_mark_dirty()
@@ -647,7 +612,8 @@ static void window_load(Window *window) {
   layer_set_update_proc(s_top_layer, draw_top);
   layer_add_child(root, s_top_layer);
 
-  s_left_layer = layer_create(GRect(0, 0, 50, 21));
+  // Height 40 so the stacked phone battery (y=24..36) is not clipped.
+  s_left_layer = layer_create(GRect(0, 0, 50, 40));
   layer_set_update_proc(s_left_layer, draw_left_info);
   layer_add_child(root, s_left_layer);
 
@@ -698,8 +664,6 @@ static void window_load(Window *window) {
   connection_service_subscribe((ConnectionHandlers){
     .pebble_app_connection_handler = connection_handler,
   });
-  // Tap subscription is managed by update_tap_subscription() once the
-  // persisted options are known (load_config runs in window_load).
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
   app_timer_register(1000, request_phone_data_timer, NULL);
 }
@@ -709,8 +673,6 @@ static void window_unload(Window *window) {
   tick_timer_service_unsubscribe();
   battery_state_service_unsubscribe();
   connection_service_unsubscribe();
-  accel_tap_service_unsubscribe();
-  s_tap_subscribed = false;
   app_message_deregister_callbacks();
   if (s_anim_timer) app_timer_cancel(s_anim_timer);
 

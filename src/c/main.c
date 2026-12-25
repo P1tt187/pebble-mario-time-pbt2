@@ -241,9 +241,14 @@ static void draw_top(Layer *layer, GContext *ctx) {
     graphics_context_set_compositing_mode(ctx, GCompOpSet);
     graphics_draw_bitmap_in_rect(ctx, s_charging ? s_charging_bmp : s_watch_battery_bmp,
                                  bat_rect);
+    // Same interior geometry as the phone battery symbol: the hollow
+    // body spans x=11..27, y=1..11 relative to the bitmap origin.
+    int percent = s_battery_percent;
+    if (percent > 100) percent = 100;
+    if (percent < 0) percent = 0;
     graphics_context_set_fill_color(ctx, GColorWhite);
-    graphics_fill_rect(ctx, GRect(bat_rect.origin.x + 12, bat_rect.origin.y + 3,
-                                  s_battery_percent / 10, 7), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(bat_rect.origin.x + 11, bat_rect.origin.y + 1,
+                                  (percent * 17) / 100, 11), 0, GCornerNone);
   }
 }
 
@@ -299,8 +304,16 @@ static void draw_left_info(Layer *layer, GContext *ctx) {
         r.origin.y = 4;
         graphics_draw_bitmap_in_rect(ctx, s_phone_battery_bmp, r);
       }
+      // The charge bar must fill exactly the hollow interior of the
+      // 31x13 battery symbol: x=11..27 (17 px), y=1..11 (11 px),
+      // relative to the bitmap origin at (4, 4). Width scales with the
+      // level so the bar never grows beyond the symbol.
+      int level = s_phone_battery_level;
+      if (level > 100) level = 100;
+      if (level < 0) level = 0;
       graphics_context_set_fill_color(ctx, GColorWhite);
-      graphics_fill_rect(ctx, GRect(16, 7, s_phone_battery_level * 2, 7), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(4 + 11, 4 + 1, (level * 17) / 100, 11),
+                         0, GCornerNone);
     } else if (s_phone_battery_unknown_bmp) {
       GRect r = gbitmap_get_bounds(s_phone_battery_unknown_bmp);
       r.origin.x = 4;

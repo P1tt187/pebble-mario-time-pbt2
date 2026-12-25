@@ -1,0 +1,688 @@
+// Mario Time for PBT2 — emery (200x228)
+// Recreated from the Mario Time Watchface screenshots and documentation.
+// Original concept: Denis Dzyubenko; color mod: Alexey Avdyukhin (GPLv2+).
+
+#include <pebble.h>
+
+#define BLOCK_SIZE 70
+#define BLOCK_X 31
+#define BLOCK_Y 34
+#define MARIO_X 64
+#define MARIO_SIZE 67
+#define MARIO_GROUND_Y 145
+
+#define ANIM_TICK_MS 30
+#define ANIM_TOTAL_MS 420
+#define BLOCK_DELAY_MS 70
+#define BLOCK_UP_DY -48
+#define DIGIT_UP_DY -40
+#define DIGIT_DOWN_DY 61
+#define JUMP_HEIGHT 54
+
+#define WEATHER_MAX_AGE (60 * 60 * 3)
+#define WEATHER_UPDATE_INTERVAL (60 * 60)
+
+#define PERSIST_SHOW_NO_PHONE 0
+#define PERSIST_SHOW_BATTERY 1
+#define PERSIST_SHOW_PHONE_BATTERY 2
+#define PERSIST_SHOW_WEATHER 3
+#define PERSIST_VIBE 4
+#define PERSIST_VIBE_HOUR 5
+#define PERSIST_BACKGROUND 6
+#define PERSIST_CHARACTER 7
+#define PERSIST_LEFT_INFO_MODE 8
+#define PERSIST_WEATHER_LAST_UPDATE 9
+#define PERSIST_WEATHER_ICON_ID 10
+#define PERSIST_WEATHER_TEMPERATURE 11
+#define PERSIST_TEMP_UNITS 12
+
+typedef enum {
+  ANIM_IDLE = 0,
+  ANIM_RISE,
+  ANIM_FALL,
+} AnimPhase;
+
+static const char digits[10][15] = {
+  {1,1,1,1,0,1,1,0,1,1,0,1,1,1,1}, {0,0,1,0,0,1,0,0,1,0,0,1,0,0,1},
+  {1,1,1,0,0,1,1,1,1,1,0,0,1,1,1}, {1,1,1,0,0,1,1,1,1,0,0,1,1,1,1},
+  {1,0,1,1,0,1,1,1,1,0,0,1,0,0,1}, {1,1,1,1,0,0,1,1,1,0,0,1,1,1,1},
+  {1,1,1,1,0,0,1,1,1,1,0,1,1,1,1}, {1,1,1,0,0,1,0,0,1,0,0,1,0,0,1},
+  {1,1,1,1,0,1,1,1,1,1,0,1,1,1,1}, {1,1,1,1,0,1,1,1,1,0,0,1,1,1,1}
+};
+
+static Window *s_window;
+static Layer *s_bg_layer;
+static Layer *s_top_layer;
+static Layer *s_left_layer;
+static Layer *s_blocks_layer;
+static Layer *s_time_layer;
+static Layer *s_mario_layer;
+
+static GFont s_digit_font;
+static GFont s_small_font;
+
+static GBitmap *s_bg_bmp;
+static GBitmap *s_block_bmp;
+static GBitmap *s_mario_normal_bmp;
+static GBitmap *s_mario_jump_bmp;
+static GBitmap *s_watch_battery_bmp;
+static GBitmap *s_charging_bmp;
+static GBitmap *s_no_phone_bmp;
+static GBitmap *s_phone_battery_bmp;
+static GBitmap *s_phone_battery_unknown_bmp;
+static GBitmap *s_weather_bmp;
+
+static char s_hour_text[3] = "00";
+static char s_minute_text[3] = "00";
+static char s_date_text[16] = "";
+static char s_pending_hour[3] = "00";
+static char s_pending_minute[3] = "00";
+
+static AnimPhase s_phase = ANIM_IDLE;
+static int s_anim_ms = 0;
+static AppTimer *s_anim_timer = NULL;
+static int s_block_dy = 0;
+static int s_digit_dy = 0;
+static int s_mario_dy = 0;
+static bool s_mario_airborne = false;
+
+static int s_battery_percent = 100;
+static bool s_charging = false;
+static bool s_phone_connected = true;
+static int s_phone_battery_level = -1;
+static int s_background_hour = -1;
+
+static bool s_show_no_phone = true;
+static bool s_show_battery = true;
+static bool s_show_phone_battery = false;
+static bool s_show_weather = true;
+static bool s_vibe = false;
+static bool s_vibe_hour = false;
+static int s_background_mode = 0;   // 0=auto, 1=day, 2=night, 3=underground, 4=castle
+static int s_character = 0;         // 0=Mario, 1=Luigi, 2=Bowser
+static int s_left_info_mode = 0;    // 0=weather, 1=phone battery
+static int s_weather_icon_id = -1;
+static int s_weather_temperature = -100;
+static time_t s_weather_last_update = 0;
+
+static int ease_out(int t) {
+  return 100 - (100 - t) * (100 - t) / 100;
+}
+
+static int ease_in(int t) {
+  return t * t / 100;
+}
+
+static void to_upcase(char *str) {
+  while (*str) {
+    if (*str >= 'a' && *str <= 'z') *str -= 'a' - 'A';
+    str++;
+  }
+}
+
+static void request_phone_data(void);
+
+static void request_phone_data_timer(void *data) {
+  (void)data;
+  request_phone_data();
+}
+
+static void request_phone_data(void) {
+  DictionaryIterator *iter;
+  if (app_message_outbox_begin(&iter) != APP_MSG_OK) return;
+  dict_write_uint8(iter, MESSAGE_KEY_hello, 1);
+  app_message_outbox_send();
+}
+
+static void load_background(void) {
+  uint32_t id = RESOURCE_ID_IMAGE_BG_DAY;
+  int hour = s_background_mode;
+  if (hour == 0) {
+    time_t now = time(NULL);
+    hour = localtime(&now)->tm_hour;
+    if (hour == s_background_hour) return;
+    s_background_hour = hour;
+    if (hour < 4) id = RESOURCE_ID_IMAGE_BG_UNDERGROUND;
+    else if (hour < 8) id = RESOURCE_ID_IMAGE_BG_CASTLE;
+    else if (hour >= 20) id = RESOURCE_ID_IMAGE_BG_NIGHT;
+  } else {
+    s_background_hour = -1;
+    switch (s_background_mode) {
+      case 2: id = RESOURCE_ID_IMAGE_BG_NIGHT; break;
+      case 3: id = RESOURCE_ID_IMAGE_BG_UNDERGROUND; break;
+      case 4: id = RESOURCE_ID_IMAGE_BG_CASTLE; break;
+      default: break;
+    }
+  }
+  if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
+  s_bg_bmp = gbitmap_create_with_resource(id);
+  layer_mark_dirty(s_bg_layer);
+}
+
+static void load_character(void) {
+  if (s_mario_normal_bmp) gbitmap_destroy(s_mario_normal_bmp);
+  if (s_mario_jump_bmp) gbitmap_destroy(s_mario_jump_bmp);
+  switch (s_character) {
+    case 1:
+      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LUIGI_NORMAL);
+      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LUIGI_JUMP);
+      break;
+    case 2:
+      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BOWSER_NORMAL);
+      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BOWSER_JUMP);
+      break;
+    default:
+      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_MARIO_NORMAL);
+      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_MARIO_JUMP);
+      break;
+  }
+  layer_mark_dirty(s_mario_layer);
+}
+
+static void load_weather_icon(void) {
+  if (time(NULL) - s_weather_last_update > WEATHER_MAX_AGE && s_weather_icon_id >= 0) {
+    s_weather_icon_id = -1;
+    s_weather_temperature = -100;
+  }
+  if (s_weather_bmp) gbitmap_destroy(s_weather_bmp);
+  int icon_id = s_weather_icon_id;
+  time_t now = time(NULL);
+  int hour = localtime(&now)->tm_hour;
+  bool is_night = (hour < 6 || hour >= 20);
+  if (is_night && (icon_id == 1 || icon_id == 2 || icon_id == 10)) icon_id += 100;
+
+  uint32_t id = RESOURCE_ID_IMAGE_WEATHER_UNKNOWN;
+  switch (icon_id) {
+    case 1: id = RESOURCE_ID_IMAGE_WEATHER_CLEAR_SKY_DAY; break;
+    case 101: id = RESOURCE_ID_IMAGE_WEATHER_CLEAR_SKY_NIGHT; break;
+    case 2: id = RESOURCE_ID_IMAGE_WEATHER_FEW_CLOUDS_DAY; break;
+    case 102: id = RESOURCE_ID_IMAGE_WEATHER_FEW_CLOUDS_NIGHT; break;
+    case 3: case 103: id = RESOURCE_ID_IMAGE_WEATHER_SCATTERED_CLOUDS; break;
+    case 4: case 104: id = RESOURCE_ID_IMAGE_WEATHER_BROKEN_CLOUDS; break;
+    case 9: case 109: id = RESOURCE_ID_IMAGE_WEATHER_SHOWER_RAIN; break;
+    case 10: id = RESOURCE_ID_IMAGE_WEATHER_RAIN_DAY; break;
+    case 110: id = RESOURCE_ID_IMAGE_WEATHER_RAIN_NIGHT; break;
+    case 11: case 111: id = RESOURCE_ID_IMAGE_WEATHER_THUNDERSTORM; break;
+    case 13: case 113: id = RESOURCE_ID_IMAGE_WEATHER_SNOW; break;
+    case 50: case 150: id = RESOURCE_ID_IMAGE_WEATHER_MIST; break;
+    default: break;
+  }
+  s_weather_bmp = gbitmap_create_with_resource(id);
+  layer_mark_dirty(s_left_layer);
+}
+
+static void draw_background(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  graphics_context_set_compositing_mode(ctx, GCompOpSet);
+  if (s_bg_bmp) graphics_draw_bitmap_in_rect(ctx, s_bg_bmp, bounds);
+}
+
+static void draw_top(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  graphics_context_set_text_color(ctx, GColorWhite);
+  if (s_show_weather || s_background_mode == 0) {
+    // White date text over the sky, matching the appstore screenshots
+  }
+  GRect date_rect = GRect(38, 7, bounds.size.w - 38 - 38, 20);
+  graphics_draw_text(ctx, s_date_text, s_small_font, date_rect,
+                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+
+  if (s_show_battery && s_watch_battery_bmp) {
+    GRect bat_rect = gbitmap_get_bounds(s_watch_battery_bmp);
+    bat_rect.origin.x = bounds.size.w - bat_rect.size.w - 5;
+    bat_rect.origin.y = 7;
+    graphics_context_set_compositing_mode(ctx, GCompOpSet);
+    graphics_draw_bitmap_in_rect(ctx, s_charging ? s_charging_bmp : s_watch_battery_bmp,
+                                 bat_rect);
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    graphics_fill_rect(ctx, GRect(bat_rect.origin.x + 12, bat_rect.origin.y + 3,
+                                  s_battery_percent / 10, 7), 0, GCornerNone);
+  }
+}
+
+static void draw_tiny_digits(GContext *ctx, int temp, int x, int y) {
+  int d1 = (temp / 10) % 10;
+  int d2 = temp % 10;
+  if (d1 < 0) d1 = -d1;
+  if (d2 < 0) d2 = -d2;
+  graphics_context_set_fill_color(ctx, GColorWhite);
+  for (int dy = 0; dy < 5; dy++) {
+    for (int dx = 0; dx < 3; dx++) {
+      if (digits[d1][dx + dy * 3]) graphics_draw_pixel(ctx, GPoint(x + dx * 2, y + dy * 2));
+      if (digits[d2][dx + dy * 3]) graphics_draw_pixel(ctx, GPoint(x + 10 + dx * 2, y + dy * 2));
+    }
+  }
+  graphics_draw_pixel(ctx, GPoint(x + 18, y - 3));
+  graphics_draw_pixel(ctx, GPoint(x + 18, y - 2));
+  if (temp < 0) {
+    graphics_draw_pixel(ctx, GPoint(x - 4, y + 4));
+    graphics_draw_pixel(ctx, GPoint(x - 6, y + 4));
+  }
+}
+
+static void draw_left_info(Layer *layer, GContext *ctx) {
+  (void)layer;
+  graphics_context_set_compositing_mode(ctx, GCompOpSet);
+  if (s_show_no_phone && !s_phone_connected) {
+    if (s_no_phone_bmp) {
+      GRect r = gbitmap_get_bounds(s_no_phone_bmp);
+      r.origin.x = 4;
+      r.origin.y = 4;
+      graphics_draw_bitmap_in_rect(ctx, s_no_phone_bmp, r);
+    }
+    return;
+  }
+
+  if ((s_show_weather && !s_show_phone_battery) ||
+      (s_show_weather && s_left_info_mode == 0)) {
+    if (s_weather_bmp) {
+      GRect r = gbitmap_get_bounds(s_weather_bmp);
+      r.origin.x = 4;
+      r.origin.y = 4 + (16 - r.size.h) / 2;
+      graphics_draw_bitmap_in_rect(ctx, s_weather_bmp, r);
+    }
+    if (s_weather_temperature > -100) {
+      draw_tiny_digits(ctx, s_weather_temperature, 25, 4);
+    }
+  } else if (s_show_phone_battery) {
+    if (s_phone_battery_level >= 0) {
+      if (s_phone_battery_bmp) {
+        GRect r = gbitmap_get_bounds(s_phone_battery_bmp);
+        r.origin.x = 4;
+        r.origin.y = 4;
+        graphics_draw_bitmap_in_rect(ctx, s_phone_battery_bmp, r);
+      }
+      graphics_context_set_fill_color(ctx, GColorWhite);
+      graphics_fill_rect(ctx, GRect(16, 7, s_phone_battery_level * 2, 7), 0, GCornerNone);
+    } else if (s_phone_battery_unknown_bmp) {
+      GRect r = gbitmap_get_bounds(s_phone_battery_unknown_bmp);
+      r.origin.x = 4;
+      r.origin.y = 4;
+      graphics_draw_bitmap_in_rect(ctx, s_phone_battery_unknown_bmp, r);
+    }
+  }
+}
+
+static void draw_blocks(Layer *layer, GContext *ctx) {
+  (void)layer;
+  graphics_context_set_compositing_mode(ctx, GCompOpSet);
+  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(0, 0, BLOCK_SIZE, BLOCK_SIZE));
+  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(BLOCK_SIZE, 0, BLOCK_SIZE, BLOCK_SIZE));
+}
+
+static void draw_time(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  char buf[3];
+
+  // Dark drop shadow + maroon foreground, as in the original color face.
+  // The "1" glyph is narrow, so it gets a small kerning correction like the
+  // original face to keep the four digits evenly spaced.
+  const int one_fix = 3;
+  for (int pass = 0; pass < 2; pass++) {
+    graphics_context_set_text_color(ctx, pass == 0 ? GColorBlack : GColorBulgarianRose);
+    GRect r = bounds;
+    r.origin.x += (pass == 0 ? 3 : 2);
+    r.origin.y += 19;
+    r.size.w = 34;
+
+    if (s_hour_text[0] == '1') r.origin.x -= one_fix;
+    snprintf(buf, sizeof(buf), "%c", s_hour_text[0]);
+    graphics_draw_text(ctx, buf, s_digit_font, r,
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    if (s_hour_text[0] == '1') r.origin.x += one_fix;
+    r.origin.x += 29;
+
+    if (s_hour_text[1] == '1') r.origin.x += one_fix;
+    snprintf(buf, sizeof(buf), "%c", s_hour_text[1]);
+    graphics_draw_text(ctx, buf, s_digit_font, r,
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    if (s_hour_text[1] == '1') r.origin.x -= one_fix;
+    r.origin.x += 42;
+
+    if (s_minute_text[0] == '1') r.origin.x -= one_fix;
+    snprintf(buf, sizeof(buf), "%c", s_minute_text[0]);
+    graphics_draw_text(ctx, buf, s_digit_font, r,
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    if (s_minute_text[0] == '1') r.origin.x += one_fix;
+    r.origin.x += 29;
+
+    if (s_minute_text[1] == '1') r.origin.x += one_fix;
+    snprintf(buf, sizeof(buf), "%c", s_minute_text[1]);
+    graphics_draw_text(ctx, buf, s_digit_font, r,
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  }
+}
+
+static void draw_mario(Layer *layer, GContext *ctx) {
+  GBitmap *bmp = s_mario_airborne ? s_mario_jump_bmp : s_mario_normal_bmp;
+  if (!bmp) return;
+  GRect b = gbitmap_get_bounds(bmp);
+  GRect dest = GRect((layer_get_bounds(layer).size.w - b.size.w) / 2,
+                     layer_get_bounds(layer).size.h - b.size.h,
+                     b.size.w, b.size.h);
+  graphics_context_set_compositing_mode(ctx, GCompOpSet);
+  graphics_draw_bitmap_in_rect(ctx, bmp, dest);
+}
+
+static void apply_animation_frames(void) {
+  layer_set_frame(s_blocks_layer,
+                  GRect(BLOCK_X, BLOCK_Y + s_block_dy, BLOCK_SIZE * 2, BLOCK_SIZE));
+  layer_set_frame(s_time_layer,
+                  GRect(0, s_digit_dy, BLOCK_SIZE * 2, BLOCK_SIZE));
+  layer_set_frame(s_mario_layer,
+                  GRect(MARIO_X, MARIO_GROUND_Y + s_mario_dy, MARIO_SIZE, MARIO_SIZE));
+}
+
+static void animation_timer_callback(void *data) {
+  (void)data;
+  s_anim_timer = NULL;  // This one-shot timer has fired.
+  s_anim_ms += ANIM_TICK_MS;
+
+  int rise_end = 190;
+  int fall_end = ANIM_TOTAL_MS;
+
+  if (s_anim_ms < rise_end) {
+    s_phase = ANIM_RISE;
+    s_mario_airborne = true;
+    s_mario_dy = -JUMP_HEIGHT * ease_out(s_anim_ms * 100 / rise_end) / 100;
+
+    int block_t = (s_anim_ms - BLOCK_DELAY_MS) * 100 / (rise_end - BLOCK_DELAY_MS);
+    if (block_t < 0) block_t = 0;
+    s_block_dy = BLOCK_UP_DY * ease_out(block_t) / 100;
+    s_digit_dy = DIGIT_UP_DY * ease_out(block_t) / 100;
+  } else if (s_anim_ms < fall_end) {
+    if (s_phase == ANIM_RISE) {
+      s_phase = ANIM_FALL;
+      strcpy(s_hour_text, s_pending_hour);
+      strcpy(s_minute_text, s_pending_minute);
+      s_digit_dy = DIGIT_DOWN_DY;
+      layer_mark_dirty(s_time_layer);
+    }
+    int t = (s_anim_ms - rise_end) * 100 / (fall_end - rise_end);
+    s_mario_dy = -JUMP_HEIGHT * (100 - ease_in(t)) / 100;
+    s_mario_airborne = true;
+    s_block_dy = BLOCK_UP_DY * (100 - ease_in(t)) / 100;
+    s_digit_dy = DIGIT_DOWN_DY * (100 - ease_in(t)) / 100;
+  } else {
+    s_anim_ms = 0;
+    s_phase = ANIM_IDLE;
+    s_block_dy = 0;
+    s_digit_dy = 0;
+    s_mario_dy = 0;
+    s_mario_airborne = false;
+    apply_animation_frames();
+    layer_mark_dirty(s_mario_layer);
+    return;
+  }
+
+  apply_animation_frames();
+  layer_mark_dirty(s_mario_layer);
+  s_anim_timer = app_timer_register(ANIM_TICK_MS, animation_timer_callback, NULL);
+}
+
+static void update_time(struct tm *tick_time, bool animate) {
+  char hour[3];
+  char minute[3];
+  strftime(hour, sizeof(hour), clock_is_24h_style() ? "%H" : "%I", tick_time);
+  strftime(minute, sizeof(minute), "%M", tick_time);
+
+  strftime(s_date_text, sizeof(s_date_text), "%a, %b %d", tick_time);
+  to_upcase(s_date_text);
+  layer_mark_dirty(s_top_layer);
+
+  if (animate) {
+    strcpy(s_pending_hour, hour);
+    strcpy(s_pending_minute, minute);
+    if (s_anim_timer) app_timer_cancel(s_anim_timer);
+    s_anim_ms = 0;
+    s_phase = ANIM_IDLE;
+    s_anim_timer = app_timer_register(ANIM_TICK_MS, animation_timer_callback, NULL);
+  } else {
+    strcpy(s_hour_text, hour);
+    strcpy(s_minute_text, minute);
+    layer_mark_dirty(s_time_layer);
+  }
+}
+
+static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  update_time(tick_time, true);
+  if (units_changed & HOUR_UNIT) {
+    load_background();
+    load_character();
+    if (s_vibe_hour) {
+      static const uint32_t segments[] = {50, 100, 50, 100, 50, 100, 50};
+      VibePattern pat = { .durations = segments, .num_segments = ARRAY_LENGTH(segments) };
+      vibes_enqueue_custom_pattern(pat);
+    }
+  }
+  if (s_show_weather && (tick_time->tm_min % 5 == 0) &&
+      (time(NULL) - s_weather_last_update > WEATHER_UPDATE_INTERVAL)) {
+    request_phone_data();
+  }
+  if (s_show_weather && (time(NULL) - s_weather_last_update > WEATHER_MAX_AGE) &&
+      (s_weather_icon_id >= 0)) {
+    load_weather_icon();
+  }
+}
+
+static void battery_handler(BatteryChargeState state) {
+  s_battery_percent = state.charge_percent;
+  s_charging = state.is_charging;
+  layer_mark_dirty(s_top_layer);
+}
+
+static void connection_handler(bool connected) {
+  s_phone_connected = connected;
+  if (!connected) {
+    s_phone_battery_level = -1;
+    if (s_vibe) {
+      static const uint32_t segments[] = {100, 200, 100, 200, 100};
+      VibePattern pat = { .durations = segments, .num_segments = ARRAY_LENGTH(segments) };
+      vibes_enqueue_custom_pattern(pat);
+    }
+  } else {
+    app_timer_register(5000, request_phone_data_timer, NULL);
+  }
+  layer_mark_dirty(s_left_layer);
+}
+
+static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
+  (void)axis;
+  (void)direction;
+  if (s_show_weather && s_show_phone_battery) {
+    s_left_info_mode ^= 1;
+    layer_mark_dirty(s_left_layer);
+    persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
+  }
+}
+
+static void inbox_received_handler(DictionaryIterator *iter, void *context) {
+  (void)context;
+  Tuple *t;
+  bool changed_bg = false, changed_char = false, changed_weather = false;
+
+  t = dict_find(iter, MESSAGE_KEY_show_no_phone);
+  if (t) { s_show_no_phone = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_NO_PHONE, s_show_no_phone); }
+
+  t = dict_find(iter, MESSAGE_KEY_show_battery);
+  if (t) { s_show_battery = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_BATTERY, s_show_battery); }
+
+  t = dict_find(iter, MESSAGE_KEY_show_phone_battery);
+  if (t) { s_show_phone_battery = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_PHONE_BATTERY, s_show_phone_battery); }
+
+  t = dict_find(iter, MESSAGE_KEY_show_weather);
+  if (t) { s_show_weather = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_WEATHER, s_show_weather); }
+
+  t = dict_find(iter, MESSAGE_KEY_vibe);
+  if (t) { s_vibe = t->value->int8 != 0; persist_write_bool(PERSIST_VIBE, s_vibe); }
+
+  t = dict_find(iter, MESSAGE_KEY_vibe_hour);
+  if (t) { s_vibe_hour = t->value->int8 != 0; persist_write_bool(PERSIST_VIBE_HOUR, s_vibe_hour); }
+
+  t = dict_find(iter, MESSAGE_KEY_temperature_units);
+  if (t) { persist_write_int(PERSIST_TEMP_UNITS, t->value->int8); }
+
+  t = dict_find(iter, MESSAGE_KEY_background);
+  if (t) {
+    s_background_mode = t->value->int8;
+    changed_bg = true;
+    persist_write_int(PERSIST_BACKGROUND, s_background_mode);
+  }
+
+  t = dict_find(iter, MESSAGE_KEY_character);
+  if (t) {
+    s_character = t->value->int8;
+    changed_char = true;
+    persist_write_int(PERSIST_CHARACTER, s_character);
+  }
+
+  t = dict_find(iter, MESSAGE_KEY_battery_answer);
+  if (t) { s_phone_battery_level = t->value->int8; }
+
+  t = dict_find(iter, MESSAGE_KEY_weather_icon_id);
+  if (t) {
+    s_weather_icon_id = t->value->int8;
+    t = dict_find(iter, MESSAGE_KEY_weather_temperature);
+    if (t) s_weather_temperature = t->value->int8;
+    s_weather_last_update = time(NULL);
+    changed_weather = true;
+    persist_write_int(PERSIST_WEATHER_LAST_UPDATE, s_weather_last_update);
+    persist_write_int(PERSIST_WEATHER_ICON_ID, s_weather_icon_id);
+    persist_write_int(PERSIST_WEATHER_TEMPERATURE, s_weather_temperature);
+  }
+
+  if (changed_bg) load_background();
+  if (changed_char) load_character();
+  if (changed_weather) load_weather_icon();
+  layer_mark_dirty(s_left_layer);
+  layer_mark_dirty(s_top_layer);
+}
+
+static void load_config(void) {
+  if (persist_exists(PERSIST_SHOW_NO_PHONE)) s_show_no_phone = persist_read_bool(PERSIST_SHOW_NO_PHONE);
+  if (persist_exists(PERSIST_SHOW_BATTERY)) s_show_battery = persist_read_bool(PERSIST_SHOW_BATTERY);
+  if (persist_exists(PERSIST_SHOW_PHONE_BATTERY)) s_show_phone_battery = persist_read_bool(PERSIST_SHOW_PHONE_BATTERY);
+  if (persist_exists(PERSIST_SHOW_WEATHER)) s_show_weather = persist_read_bool(PERSIST_SHOW_WEATHER);
+  if (persist_exists(PERSIST_VIBE)) s_vibe = persist_read_bool(PERSIST_VIBE);
+  if (persist_exists(PERSIST_VIBE_HOUR)) s_vibe_hour = persist_read_bool(PERSIST_VIBE_HOUR);
+  if (persist_exists(PERSIST_BACKGROUND)) s_background_mode = persist_read_int(PERSIST_BACKGROUND);
+  if (persist_exists(PERSIST_CHARACTER)) s_character = persist_read_int(PERSIST_CHARACTER);
+  if (persist_exists(PERSIST_LEFT_INFO_MODE)) s_left_info_mode = persist_read_int(PERSIST_LEFT_INFO_MODE);
+  if (persist_exists(PERSIST_WEATHER_LAST_UPDATE)) s_weather_last_update = persist_read_int(PERSIST_WEATHER_LAST_UPDATE);
+  if (persist_exists(PERSIST_WEATHER_ICON_ID)) s_weather_icon_id = persist_read_int(PERSIST_WEATHER_ICON_ID);
+  if (persist_exists(PERSIST_WEATHER_TEMPERATURE)) s_weather_temperature = persist_read_int(PERSIST_WEATHER_TEMPERATURE);
+}
+
+static void window_load(Window *window) {
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+
+  load_config();
+
+  s_digit_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_DIGITS_34));
+  s_small_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_SMALL_11));
+
+  s_block_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BLOCK);
+  s_watch_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_WATCH_BATTERY);
+  s_charging_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BATTERY_CHARGING);
+  s_no_phone_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_NO_PHONE);
+  s_phone_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY);
+  s_phone_battery_unknown_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_PHONE_BATTERY_UNKNOWN);
+  load_character();
+  load_weather_icon();
+  load_background();
+
+  s_bg_layer = layer_create(bounds);
+  layer_set_update_proc(s_bg_layer, draw_background);
+  layer_add_child(root, s_bg_layer);
+
+  s_top_layer = layer_create(GRect(0, 0, bounds.size.w, 21));
+  layer_set_update_proc(s_top_layer, draw_top);
+  layer_add_child(root, s_top_layer);
+
+  s_left_layer = layer_create(GRect(0, 0, 50, 21));
+  layer_set_update_proc(s_left_layer, draw_left_info);
+  layer_add_child(root, s_left_layer);
+
+  s_blocks_layer = layer_create(GRect(BLOCK_X, BLOCK_Y, BLOCK_SIZE * 2, BLOCK_SIZE));
+  layer_set_update_proc(s_blocks_layer, draw_blocks);
+  layer_add_child(root, s_blocks_layer);
+
+  s_time_layer = layer_create(GRect(0, 0, BLOCK_SIZE * 2, BLOCK_SIZE));
+  layer_set_update_proc(s_time_layer, draw_time);
+  layer_add_child(s_blocks_layer, s_time_layer);
+
+  s_mario_layer = layer_create(GRect(MARIO_X, MARIO_GROUND_Y, MARIO_SIZE, MARIO_SIZE));
+  layer_set_update_proc(s_mario_layer, draw_mario);
+  layer_add_child(root, s_mario_layer);
+
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  update_time(t, false);
+
+  BatteryChargeState charge = battery_state_service_peek();
+  s_battery_percent = charge.charge_percent;
+  s_charging = charge.is_charging;
+  s_phone_connected = connection_service_peek_pebble_app_connection();
+
+  app_message_register_inbox_received(inbox_received_handler);
+  app_message_open(256, 128);
+  battery_state_service_subscribe(battery_handler);
+  connection_service_subscribe((ConnectionHandlers){
+    .pebble_app_connection_handler = connection_handler,
+  });
+  if (s_show_weather && s_show_phone_battery) {
+    accel_tap_service_subscribe(accel_tap_handler);
+  }
+  tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+  app_timer_register(1000, request_phone_data_timer, NULL);
+}
+
+static void window_unload(Window *window) {
+  (void)window;
+  tick_timer_service_unsubscribe();
+  battery_state_service_unsubscribe();
+  connection_service_unsubscribe();
+  accel_tap_service_unsubscribe();
+  app_message_deregister_callbacks();
+  if (s_anim_timer) app_timer_cancel(s_anim_timer);
+
+  layer_destroy(s_mario_layer);
+  layer_destroy(s_time_layer);
+  layer_destroy(s_blocks_layer);
+  layer_destroy(s_left_layer);
+  layer_destroy(s_top_layer);
+  layer_destroy(s_bg_layer);
+
+  gbitmap_destroy(s_weather_bmp);
+  gbitmap_destroy(s_phone_battery_unknown_bmp);
+  gbitmap_destroy(s_phone_battery_bmp);
+  gbitmap_destroy(s_no_phone_bmp);
+  gbitmap_destroy(s_charging_bmp);
+  gbitmap_destroy(s_watch_battery_bmp);
+  gbitmap_destroy(s_mario_jump_bmp);
+  gbitmap_destroy(s_mario_normal_bmp);
+  gbitmap_destroy(s_block_bmp);
+  if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
+  fonts_unload_custom_font(s_small_font);
+  fonts_unload_custom_font(s_digit_font);
+}
+
+static void init(void) {
+  s_window = window_create();
+  window_set_window_handlers(s_window, (WindowHandlers){
+    .load = window_load,
+    .unload = window_unload,
+  });
+  window_stack_push(s_window, true);
+}
+
+static void deinit(void) {
+  window_destroy(s_window);
+}
+
+int main(void) {
+  init();
+  app_event_loop();
+  deinit();
+}

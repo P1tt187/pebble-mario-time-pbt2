@@ -1,0 +1,215 @@
+{
+  "name": "mario-time-for-pbt2",
+  "author": "Fabian",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-watchface",
+    "mario",
+    "emery"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "sdkVersion": "3",
+    "displayName": "Mario Time for PBT2",
+    "uuid": "9f3b2c14-6d8a-4e27-b1f5-30c8e7a91d44",
+    "enableMultiJS": true,
+    "projectType": "native",
+    "watchapp": {
+      "watchface": true
+    },
+    "capabilities": [
+      "location",
+      "configurable"
+    ],
+    "configPage": "src/pkjs/config.html",
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the weather for your saved location",
+        "required": true
+      }
+    ],
+    "messageKeys": {
+      "weather_request": 12,
+      "weather_icon_id": 10,
+      "weather_temperature": 11,
+      "battery_request": 4,
+      "battery_answer": 5,
+      "show_no_phone": 0,
+      "show_battery": 1,
+      "show_phone_battery": 6,
+      "show_weather": 8,
+      "vibe": 2,
+      "vibe_hour": 14,
+      "background": 7,
+      "character": 15,
+      "temperature_units": 999,
+      "hello": 998
+    },
+    "targetPlatforms": [
+      "emery"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_DAY",
+          "file": "images/bg_day.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_NIGHT",
+          "file": "images/bg_night.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_UNDERGROUND",
+          "file": "images/bg_underground.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_CASTLE",
+          "file": "images/bg_castle.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_NORMAL",
+          "file": "images/mario_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_JUMP",
+          "file": "images/mario_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_NORMAL",
+          "file": "images/luigi_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_JUMP",
+          "file": "images/luigi_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_NORMAL",
+          "file": "images/bowser_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_JUMP",
+          "file": "images/bowser_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BLOCK",
+          "file": "images/block.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WATCH_BATTERY",
+          "file": "images/watch_battery.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BATTERY_CHARGING",
+          "file": "images/battery_charging.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_NO_PHONE",
+          "file": "images/no_phone.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PHONE_BATTERY",
+          "file": "images/phone_battery.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PHONE_BATTERY_UNKNOWN",
+          "file": "images/phone_battery_unknown.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_BROKEN_CLOUDS",
+          "file": "images/weather_broken_clouds.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_CLEAR_SKY_DAY",
+          "file": "images/weather_clear_sky_day.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_CLEAR_SKY_NIGHT",
+          "file": "images/weather_clear_sky_night.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_FEW_CLOUDS_DAY",
+          "file": "images/weather_few_clouds_day.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_FEW_CLOUDS_NIGHT",
+          "file": "images/weather_few_clouds_night.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_MIST",
+          "file": "images/weather_mist.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_RAIN_DAY",
+          "file": "images/weather_rain_day.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_RAIN_NIGHT",
+          "file": "images/weather_rain_night.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_SCATTERED_CLOUDS",
+          "file": "images/weather_scattered_clouds.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_SHOWER_RAIN",
+          "file": "images/weather_shower_rain.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_SNOW",
+          "file": "images/weather_snow.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_THUNDERSTORM",
+          "file": "images/weather_thunderstorm.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WEATHER_UNKNOWN",
+          "file": "images/weather_unknown.png"
+        },
+        {
+          "type": "font",
+          "name": "FONT_DIGITS_34",
+          "file": "fonts/Gamegirl.ttf",
+          "characterRegex": "[0-9]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_SMALL_11",
+          "file": "fonts/emulogic.ttf",
+          "characterRegex": "[,0-9A-Z]"
+        }
+      ]
+    }
+  }
+}

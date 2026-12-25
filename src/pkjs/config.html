@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mario Time for PBT2</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .hint { font-size: 13px; opacity: .7; margin: 0 0 20px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.3); }
+  .row label { flex: 1; }
+  select { padding: 8px; font-size: 15px; border-radius: 8px;
+           border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  #status { font-size: 12px; opacity: .7; min-height: 18px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>Mario Time for PBT2</h1>
+<p class="hint">Settings apply as soon as you change them.</p>
+
+<div class="row"><label for="show_weather">Weather (Pebble plugin)</label>
+  <input id="show_weather" type="checkbox"></div>
+<div class="row"><label for="temperature_units">Temperature unit</label>
+  <select id="temperature_units">
+    <option value="1">Celsius</option><option value="0">Fahrenheit</option>
+  </select></div>
+<div class="row"><label for="show_battery">Watch battery</label>
+  <input id="show_battery" type="checkbox"></div>
+<div class="row"><label for="show_no_phone">Phone disconnected icon</label>
+  <input id="show_no_phone" type="checkbox"></div>
+<div class="row"><label for="show_phone_battery">Phone battery (Pebble plugin)</label>
+  <input id="show_phone_battery" type="checkbox"></div>
+<div class="row"><label for="character">Character</label>
+  <select id="character">
+    <option value="0">Mario</option><option value="1">Luigi</option><option value="2">Bowser</option>
+  </select></div>
+<div class="row"><label for="background">Background</label>
+  <select id="background">
+    <option value="0">Auto (time of day)</option><option value="1">Day</option>
+    <option value="2">Night</option><option value="3">Underground</option>
+    <option value="4">Castle</option>
+  </select></div>
+<div class="row"><label for="vibe">Vibrate on disconnect</label>
+  <input id="vibe" type="checkbox"></div>
+<div class="row"><label for="vibe_hour">Vibrate on the hour</label>
+  <input id="vibe_hour" type="checkbox"></div>
+
+<p id="status"></p>
+
+<script>
+var KEYS = ['show_weather', 'show_battery', 'show_no_phone', 'show_phone_battery',
+            'vibe', 'vibe_hour', 'background', 'character', 'temperature_units'];
+var CHECKS = ['show_weather', 'show_battery', 'show_no_phone', 'show_phone_battery',
+              'vibe', 'vibe_hour'];
+
+function apply(options) {
+  KEYS.forEach(function (k) {
+    var el = document.getElementById(k);
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!Number(options[k]);
+    else el.value = String(options[k]);
+  });
+}
+
+function save() {
+  var opts = {};
+  KEYS.forEach(function (k) {
+    var el = document.getElementById(k);
+    opts[k] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Number(el.value);
+  });
+  Pebble.sendMessage('pkjs', Object.assign({ type: 'setOptions' }, opts))
+    .then(function () { document.getElementById('status').textContent = 'Saved.'; })
+    .catch(function (e) { document.getElementById('status').textContent = 'Error: ' + e; });
+}
+
+KEYS.forEach(function (k) {
+  document.getElementById(k).addEventListener('change', save);
+});
+
+Pebble.addEventListener('ready', function (e) {
+  if (e.target !== 'pkjs') return;
+  Pebble.sendMessage('pkjs', { type: 'getOptions' }).then(function (reply) {
+    apply(reply);
+    document.getElementById('status').textContent = '';
+  });
+});
+</script>
+</body>
+</html>

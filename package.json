@@ -44,6 +44,7 @@
       "vibe_hour": 14,
       "background": 7,
       "character": 15,
+      "random_character": 16,
       "temperature_units": 999,
       "hello": 998
     },

@@ -15,6 +15,7 @@ var defaults = {
   vibe_hour: 0,
   background: 0,
   character: 0,
+  random_character: 0,
   temperature_units: 1 // 1 = Celsius, 0 = Fahrenheit
 };
 

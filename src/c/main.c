@@ -3,6 +3,7 @@
 // Original concept: Denis Dzyubenko; color mod: Alexey Avdyukhin (GPLv2+).
 
 #include <pebble.h>
+#include <stdlib.h>
 
 #define BLOCK_SIZE 70
 #define BLOCK_X 31
@@ -35,6 +36,11 @@
 #define PERSIST_WEATHER_ICON_ID 10
 #define PERSIST_WEATHER_TEMPERATURE 11
 #define PERSIST_TEMP_UNITS 12
+#define PERSIST_RANDOM_CHARACTER 13
+
+// Number of selectable characters (Mario, Luigi, Bowser); used for the
+// random-character mode, which rerolls on every background change.
+#define CHARACTER_COUNT 3
 
 typedef enum {
   ANIM_IDLE = 0,
@@ -100,6 +106,9 @@ static bool s_vibe = false;
 static bool s_vibe_hour = false;
 static int s_background_mode = 0;   // 0=auto, 1=day, 2=night, 3=underground, 4=castle
 static int s_character = 0;         // 0=Mario, 1=Luigi, 2=Bowser
+static bool s_random_character = false;
+static uint32_t s_bg_last_res = 0;  // last background resource id, for change detection
+static bool s_bg_first_load = true;
 
 static int s_weather_icon_id = -1;
 static int s_weather_temperature = -100;
@@ -134,13 +143,16 @@ static void request_phone_data(void) {
   app_message_outbox_send();
 }
 
-static void load_background(void) {
+// Returns true when the visible background actually changed (first load
+// counts as "no change"), so the random-character mode can reroll exactly
+// on background switches.
+static bool load_background(void) {
   uint32_t id = RESOURCE_ID_IMAGE_BG_DAY;
   int hour = s_background_mode;
   if (hour == 0) {
     time_t now = time(NULL);
     hour = localtime(&now)->tm_hour;
-    if (hour == s_background_hour) return;
+    if (hour == s_background_hour) return false;
     s_background_hour = hour;
     if (hour < 4) id = RESOURCE_ID_IMAGE_BG_UNDERGROUND;
     else if (hour < 8) id = RESOURCE_ID_IMAGE_BG_CASTLE;
@@ -154,11 +166,15 @@ static void load_background(void) {
       default: break;
     }
   }
+  bool changed = !s_bg_first_load && (id != s_bg_last_res);
+  s_bg_first_load = false;
+  s_bg_last_res = id;
   if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
   s_bg_bmp = gbitmap_create_with_resource(id);
-  APP_LOG(APP_LOG_LEVEL_INFO, "bg: mode=%d hour=%d res=%u bmp=%s",
-          s_background_mode, hour, (unsigned)id, s_bg_bmp ? "ok" : "NULL");
+  APP_LOG(APP_LOG_LEVEL_INFO, "bg: mode=%d hour=%d res=%u bmp=%s changed=%d",
+          s_background_mode, hour, (unsigned)id, s_bg_bmp ? "ok" : "NULL", changed);
   layer_mark_dirty(s_bg_layer);
+  return changed;
 }
 
 static void load_character(void) {
@@ -469,7 +485,7 @@ static void update_time(struct tm *tick_time, bool animate) {
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   update_time(tick_time, true);
   if (units_changed & HOUR_UNIT) {
-    load_background();
+    if (load_background() && s_random_character) s_character = rand() % CHARACTER_COUNT;
     load_character();
     if (s_vibe_hour) {
       static const uint32_t segments[] = {50, 100, 50, 100, 50, 100, 50};
@@ -548,11 +564,21 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     persist_write_int(PERSIST_BACKGROUND, s_background_mode);
   }
 
+  t = dict_find(iter, MESSAGE_KEY_random_character);
+  if (t) {
+    s_random_character = t->value->int8 != 0;
+    persist_write_bool(PERSIST_RANDOM_CHARACTER, s_random_character);
+  }
+
   t = dict_find(iter, MESSAGE_KEY_character);
   if (t) {
-    s_character = t->value->int8;
-    changed_char = true;
-    persist_write_int(PERSIST_CHARACTER, s_character);
+    // While random-character mode is on, the watch owns the choice and
+    // rerolls on every background change; manual picks are ignored.
+    if (!s_random_character) {
+      s_character = t->value->int8;
+      changed_char = true;
+      persist_write_int(PERSIST_CHARACTER, s_character);
+    }
   }
 
   t = dict_find(iter, MESSAGE_KEY_battery_answer);
@@ -572,7 +598,12 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     persist_write_int(PERSIST_WEATHER_TEMPERATURE, s_weather_temperature);
   }
 
-  if (changed_bg) load_background();
+  if (changed_bg) {
+    if (load_background() && s_random_character) {
+      s_character = rand() % CHARACTER_COUNT;
+      load_character();
+    }
+  }
   if (changed_char) load_character();
   if (changed_weather) load_weather_icon();
   layer_mark_dirty(s_left_layer);
@@ -588,6 +619,7 @@ static void load_config(void) {
   if (persist_exists(PERSIST_VIBE_HOUR)) s_vibe_hour = persist_read_bool(PERSIST_VIBE_HOUR);
   if (persist_exists(PERSIST_BACKGROUND)) s_background_mode = persist_read_int(PERSIST_BACKGROUND);
   if (persist_exists(PERSIST_CHARACTER)) s_character = persist_read_int(PERSIST_CHARACTER);
+  if (persist_exists(PERSIST_RANDOM_CHARACTER)) s_random_character = persist_read_bool(PERSIST_RANDOM_CHARACTER);
 
   if (persist_exists(PERSIST_WEATHER_LAST_UPDATE)) s_weather_last_update = persist_read_int(PERSIST_WEATHER_LAST_UPDATE);
   if (persist_exists(PERSIST_WEATHER_ICON_ID)) s_weather_icon_id = persist_read_int(PERSIST_WEATHER_ICON_ID);
@@ -698,6 +730,7 @@ static void window_unload(Window *window) {
 }
 
 static void init(void) {
+  srand(time(NULL));
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers){
     .load = window_load,

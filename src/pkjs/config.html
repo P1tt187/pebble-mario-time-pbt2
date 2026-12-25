@@ -38,6 +38,8 @@
   <select id="character">
     <option value="0">Mario</option><option value="1">Luigi</option><option value="2">Bowser</option>
   </select></div>
+<div class="row"><label for="random_character">Random character (on background change)</label>
+  <input id="random_character" type="checkbox"></div>
 <div class="row"><label for="background">Background</label>
   <select id="background">
     <option value="0">Auto (time of day)</option><option value="1">Day</option>
@@ -53,9 +55,10 @@
 
 <script>
 var KEYS = ['show_weather', 'show_battery', 'show_no_phone', 'show_phone_battery',
-            'vibe', 'vibe_hour', 'background', 'character', 'temperature_units'];
+            'vibe', 'vibe_hour', 'background', 'character', 'random_character',
+            'temperature_units'];
 var CHECKS = ['show_weather', 'show_battery', 'show_no_phone', 'show_phone_battery',
-              'vibe', 'vibe_hour'];
+              'vibe', 'vibe_hour', 'random_character'];
 
 function apply(options) {
   KEYS.forEach(function (k) {
@@ -64,6 +67,14 @@ function apply(options) {
     if (el.type === 'checkbox') el.checked = !!Number(options[k]);
     else el.value = String(options[k]);
   });
+  syncCharState();
+}
+
+// While random-character mode is on, the watch owns the choice; the
+// manual select would be ignored there, so grey it out.
+function syncCharState() {
+  var el = document.getElementById('character');
+  if (el) el.disabled = !!Number(document.getElementById('random_character').checked);
 }
 
 function save() {
@@ -78,7 +89,10 @@ function save() {
 }
 
 KEYS.forEach(function (k) {
-  document.getElementById(k).addEventListener('change', save);
+  document.getElementById(k).addEventListener('change', function () {
+    syncCharState();
+    save();
+  });
 });
 
 Pebble.addEventListener('ready', function (e) {

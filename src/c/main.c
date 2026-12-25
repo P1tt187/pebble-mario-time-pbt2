@@ -90,6 +90,7 @@ static int s_battery_percent = 100;
 static bool s_charging = false;
 static bool s_phone_connected = true;
 static int s_phone_battery_level = -1;
+static bool s_tap_subscribed = false;
 static int s_background_hour = -1;
 
 static bool s_show_no_phone = true;
@@ -502,6 +503,23 @@ static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   }
 }
 
+// The tap service is only meaningful while BOTH weather and phone
+// battery are shown (it switches the left slot between them). Options
+// can be changed at runtime via the settings page, so the subscription
+// must follow the options, not just the launch state.
+static void update_tap_subscription(void) {
+  bool want = s_show_weather && s_show_phone_battery;
+  if (want && !s_tap_subscribed) {
+    accel_tap_service_subscribe(accel_tap_handler);
+    s_tap_subscribed = true;
+    APP_LOG(APP_LOG_LEVEL_INFO, "tap: subscribed");
+  } else if (!want && s_tap_subscribed) {
+    accel_tap_service_unsubscribe();
+    s_tap_subscribed = false;
+    APP_LOG(APP_LOG_LEVEL_INFO, "tap: unsubscribed");
+  }
+}
+
 static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   (void)context;
   Tuple *t;
@@ -514,7 +532,20 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (t) { s_show_battery = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_BATTERY, s_show_battery); }
 
   t = dict_find(iter, MESSAGE_KEY_show_phone_battery);
-  if (t) { s_show_phone_battery = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_PHONE_BATTERY, s_show_phone_battery); }
+  if (t) {
+    bool was = s_show_phone_battery;
+    s_show_phone_battery = t->value->int8 != 0;
+    persist_write_bool(PERSIST_SHOW_PHONE_BATTERY, s_show_phone_battery);
+    if (s_show_phone_battery && !was) {
+      // Option just switched on: show the battery immediately instead
+      // of waiting for a tap the user does not know about yet.
+      s_left_info_mode = 1;
+      persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
+    } else if (was && !s_show_phone_battery) {
+      s_left_info_mode = 0;
+      persist_write_int(PERSIST_LEFT_INFO_MODE, s_left_info_mode);
+    }
+  }
 
   t = dict_find(iter, MESSAGE_KEY_show_weather);
   if (t) { s_show_weather = t->value->int8 != 0; persist_write_bool(PERSIST_SHOW_WEATHER, s_show_weather); }
@@ -562,6 +593,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (changed_bg) load_background();
   if (changed_char) load_character();
   if (changed_weather) load_weather_icon();
+  update_tap_subscription();
   layer_mark_dirty(s_left_layer);
   layer_mark_dirty(s_top_layer);
 }
@@ -587,6 +619,7 @@ static void window_load(Window *window) {
 
   load_config();
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: config loaded");
+  update_tap_subscription();
 
   // Create ALL layers before loading bitmaps: load_character(),
   // load_weather_icon() and load_background() call layer_mark_dirty()
@@ -650,9 +683,8 @@ static void window_load(Window *window) {
   connection_service_subscribe((ConnectionHandlers){
     .pebble_app_connection_handler = connection_handler,
   });
-  if (s_show_weather && s_show_phone_battery) {
-    accel_tap_service_subscribe(accel_tap_handler);
-  }
+  // Tap subscription is managed by update_tap_subscription() once the
+  // persisted options are known (load_config runs in window_load).
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
   app_timer_register(1000, request_phone_data_timer, NULL);
 }
@@ -663,6 +695,7 @@ static void window_unload(Window *window) {
   battery_state_service_unsubscribe();
   connection_service_unsubscribe();
   accel_tap_service_unsubscribe();
+  s_tap_subscribed = false;
   app_message_deregister_callbacks();
   if (s_anim_timer) app_timer_cancel(s_anim_timer);
 

@@ -60,6 +60,7 @@ typedef struct {
   int bg_y;
   int date_x;
   int bat_y;         // watch battery symbol y (mid-edge on round screens)
+  int digit_dx;     // horizontal offset of the digits inside the block row
   int digit_y;      // vertical offset of the digits inside the time layer
   int digit_gap1;   // hour tens -> hour ones
   int digit_gap2;   // hour ones -> minute tens
@@ -77,7 +78,7 @@ typedef struct {
   int block_x, block_y;        // two-block time row
   int mario_x, mario_ground_y; // character placement
   int date_x;                  // date side inset (non-round screens)
-  int digit_y;
+  int digit_dx, digit_y;
   int digit_gap1, digit_gap2, digit_gap3;
   int block_up_dy, digit_up_dy, digit_down_dy, jump_height;
 } VariantLayout;
@@ -92,16 +93,16 @@ typedef struct {
 static const VariantLayout s_variants[] = {
   // 144x168 — aplite, basalt, diorite, flint: exact-size bg (_144),
   // sprites at 0.7x tier (block 49, char 47, digits 24).
-  { 144, 168,  49, 47, 24,   0,   0,  23, 24,   48, 111, 27,  9, 20, 29, 20, -34, -28, 43, 38 },
+  { 144, 168,  49, 47, 24,   0,   0,  23, 24,   48, 111, 27,  3,  7, 20, 29, 20, -34, -28, 43, 38 },
   // 180x180 — chalk (round): exact-size bg (_180), sprites at 0.8x tier
   // (block 56, char 54, digits 27); block row at y=34 keeps the top corners
   // inside the circular mask.
-  { 180, 180,  56, 54, 27,   0,   0,  34, 34,   63, 115,  0, 11, 23, 34, 23, -30, -26, 39, 34 },
+  { 180, 180,  56, 54, 27,   0,   0,  34, 34,   63, 115,  0,  3,  9, 23, 34, 23, -30, -26, 39, 34 },
   // 200x228 — emery (reference design; identical to the original values)
-  { 200, 228,  70, 67, 34,   0,   0,  31, 34,   64, 145, 38, 19, 29, 42, 29, -48, -40, 61, 54 },
+  { 200, 228,  70, 67, 34,   0,   0,  31, 34,   64, 145, 38,  0, 19, 29, 42, 29, -48, -40, 61, 54 },
   // 260x260 — gabbro (round): bg centered horizontally, bottom-aligned;
   // the leftover margins are filled with sky. Sprites stay 1:1.
-  { 260, 260,  70, 67, 34,  30,  32,  60, 60,   96, 177,  0, 19, 29, 42, 29, -55, -46, 70, 62 },
+  { 260, 260,  70, 67, 34,  30,  32,  60, 60,   96, 177,  0,  0, 19, 29, 42, 29, -55, -46, 70, 62 },
 };
 
 static Layout s_lay;
@@ -136,6 +137,7 @@ static void compute_layout(int w, int h) {
     s_lay.bg_x = (w > REF_W) ? (w - REF_W) / 2 : 0;
     s_lay.bg_y = h - REF_H;
     s_lay.date_x = (e->date_x * sx) >> 8;
+    s_lay.digit_dx = (e->digit_dx * sx) >> 8;
     s_lay.digit_y = (e->digit_y * sy) >> 8;
     s_lay.digit_gap1 = (e->digit_gap1 * sx) >> 8;
     s_lay.digit_gap2 = (e->digit_gap2 * sx) >> 8;
@@ -157,6 +159,7 @@ static void compute_layout(int w, int h) {
   s_lay.bg_x = v->bg_x;
   s_lay.bg_y = v->bg_y;
   s_lay.date_x = v->date_x;
+  s_lay.digit_dx = v->digit_dx;
   s_lay.digit_y = v->digit_y;
   s_lay.digit_gap1 = v->digit_gap1;
   s_lay.digit_gap2 = v->digit_gap2;
@@ -581,7 +584,8 @@ static void apply_animation_frames(void) {
                   GRect(s_lay.block_x, s_lay.block_y + s_block_dy,
                        s_lay.block_size * 2, s_lay.block_size));
   layer_set_frame(s_time_layer,
-                  GRect(0, s_digit_dy, s_lay.block_size * 2, s_lay.block_size));
+                  GRect(s_lay.digit_dx, s_digit_dy,
+                       s_lay.block_size * 2, s_lay.block_size));
   layer_set_frame(s_mario_layer,
                   GRect(s_lay.mario_x, s_lay.mario_ground_y + s_mario_dy,
                        s_lay.mario_size, s_lay.mario_size));

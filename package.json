@@ -81,6 +81,46 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_BG_DAY_144",
+          "file": "images/bg_day_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_NIGHT_144",
+          "file": "images/bg_night_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_UNDERGROUND_144",
+          "file": "images/bg_underground_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_CASTLE_144",
+          "file": "images/bg_castle_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_DAY_180",
+          "file": "images/bg_day_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_NIGHT_180",
+          "file": "images/bg_night_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_UNDERGROUND_180",
+          "file": "images/bg_underground_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BG_CASTLE_180",
+          "file": "images/bg_castle_180.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_MARIO_NORMAL",
           "file": "images/mario_normal.png"
         },

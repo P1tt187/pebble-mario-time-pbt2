@@ -1,5 +1,5 @@
-// Mario Time for PBT2 — emery (200x228) reference; bounds-relative layout
-// scales the whole composition proportionally to the actual screen size.
+// Mario Time for PBT2 — emery (200x228) reference design; every screen
+// variant gets a static, hand-tuned layout (see s_variants).
 // Recreated from the Mario Time Watchface screenshots and documentation.
 // Original concept: Denis Dzyubenko; color mod: Alexey Avdyukhin (GPLv2+).
 
@@ -7,11 +7,7 @@
 #include <stdlib.h>
 
 #define BLOCK_SIZE 70
-#define BLOCK_X 31
-#define BLOCK_Y 34
-#define MARIO_X 64
 #define MARIO_SIZE 67
-#define MARIO_GROUND_Y 145
 
 #define ANIM_TICK_MS 30
 #define ANIM_TOTAL_MS 420
@@ -43,10 +39,11 @@
 // random-character mode, which rerolls on every background change.
 #define CHARACTER_COUNT 3
 
-// Bounds-relative layout: emery (REF_W x REF_H) is the reference design.
-// Every absolute coordinate is scaled proportionally to the actual window
-// bounds, so the composition stays template-like on the other platforms.
-// On emery both scale factors are exactly 1.0 and the layout is unchanged.
+// Static per-variant layout: every screen resolution gets hand-tuned values
+// instead of proportional scaling. Proportional scaling distorted the pixel
+// art (fractionally scaled blocks looked incomplete) and left the character
+// floating on round/small screens. Sprites (blocks, characters, digits) are
+// always drawn 1:1; only positions differ per variant.
 #define REF_W 200
 #define REF_H 228
 
@@ -57,6 +54,8 @@ typedef struct {
   int mario_x;
   int mario_size;       // sprite art is fixed-size; never scaled
   int mario_ground_y;
+  int bg_x;             // background bitmap anchor (see s_variants)
+  int bg_y;
   int date_x;
   int bat_y;         // watch battery symbol y (mid-edge on round screens)
   int digit_y;      // vertical offset of the digits inside the time layer
@@ -69,34 +68,93 @@ typedef struct {
   int jump_height;
 } Layout;
 
+typedef struct {
+  int w, h;
+  int bg_x, bg_y;              // background bitmap anchor (drawn 1:1, clipped)
+  int block_x, block_y;        // two-block time row
+  int mario_x, mario_ground_y; // character placement
+  int date_x;                  // date side inset (non-round screens)
+  int digit_y;
+  int digit_gap1, digit_gap2, digit_gap3;
+  int block_up_dy, digit_up_dy, digit_down_dy, jump_height;
+} VariantLayout;
+
+// graphics_draw_bitmap_in_rect does NOT scale: it blits the bitmap 1:1 and
+// clips to the destination rect — a negative anchor would simply clip the
+// ground away. Therefore every resolution uses an exactly-sized background
+// bitmap (bg_*_144 / bg_*_180, pre-resized with nearest neighbour); bg_x/bg_y
+// stay 0 except for gabbro, whose 260px screen centers the 200x228 art and
+// fills the margins with sky. mario_ground_y places the character's feet
+// 6 px below the top of the ground-brick row (emery convention).
+static const VariantLayout s_variants[] = {
+  // 144x168 — aplite, basalt, diorite, flint: exact-size bg (_144).
+  { 144, 168,   0,   0,   2, 18,   38,  91, 27, 19, 29, 42, 29, -35, -29, 45, 40 },
+  // 180x180 — chalk (round): exact-size bg (_180); block row at y=34 keeps
+  // the top corners inside the circular mask.
+  { 180, 180,   0,   0,  20, 34,   56, 102,  0, 19, 29, 42, 29, -38, -32, 48, 43 },
+  // 200x228 — emery (reference design; identical to the original values)
+  { 200, 228,   0,   0,  31, 34,   64, 145, 38, 19, 29, 42, 29, -48, -40, 61, 54 },
+  // 260x260 — gabbro (round): bg centered horizontally, bottom-aligned;
+  // the leftover margins are filled with sky.
+  { 260, 260,  30,  32,  60, 60,   96, 177,  0, 19, 29, 42, 29, -55, -46, 70, 62 },
+};
+
 static Layout s_lay;
+static int s_screen_h = 0;    // screen height; selects the bg resource variant
 static bool s_round_screen;  // square bounds => circular mask (chalk, gabbro)
 static bool s_compact_date;  // narrow/round screens: short date without weekday
 
-// Fixed-point scale factors: x by w/REF_W, y by h/REF_H (>> 8).
 static void compute_layout(int w, int h) {
-  int sx = w * 256 / REF_W;
-  int sy = h * 256 / REF_H;
+  s_screen_h = h;
   s_round_screen = (w == h);
   s_compact_date = (w == h) || (w < REF_W);
-  s_lay.block_size = (BLOCK_SIZE * sx) >> 8;
-  s_lay.block_x = (BLOCK_X * sx) >> 8;
-  s_lay.block_y = (BLOCK_Y * sy) >> 8;
-  s_lay.mario_x = (MARIO_X * sx) >> 8;
-  s_lay.mario_size = MARIO_SIZE;  // fixed sprite art, drawn 1:1 on any screen
-  // Keep the same bottom margin (16 px on emery) below the character.
-  s_lay.mario_ground_y = h - s_lay.mario_size -
-      (((REF_H - MARIO_GROUND_Y - MARIO_SIZE) * sy) >> 8);
-  s_lay.date_x = (38 * sx) >> 8;
+  s_lay.mario_size = MARIO_SIZE;  // sprite art, never scaled
+  s_lay.block_size = BLOCK_SIZE;  // blocks drawn 1:1 on every screen
   s_lay.bat_y = s_round_screen ? (h - 13) / 2 : 7;
-  s_lay.digit_y = (19 * sy) >> 8;
-  s_lay.digit_gap1 = (29 * sx) >> 8;
-  s_lay.digit_gap2 = (42 * sx) >> 8;
-  s_lay.digit_gap3 = (29 * sx) >> 8;
-  s_lay.block_up_dy = (BLOCK_UP_DY * sy) >> 8;
-  s_lay.digit_up_dy = (DIGIT_UP_DY * sy) >> 8;
-  s_lay.digit_down_dy = (DIGIT_DOWN_DY * sy) >> 8;
-  s_lay.jump_height = (JUMP_HEIGHT * sy) >> 8;
+
+  const VariantLayout *v = NULL;
+  for (unsigned i = 0; i < sizeof(s_variants) / sizeof(s_variants[0]); i++) {
+    if (s_variants[i].w == w && s_variants[i].h == h) { v = &s_variants[i]; break; }
+  }
+  if (!v) {
+    // Unknown resolution: scale the emery reference proportionally.
+    int sx = w * 256 / REF_W;
+    int sy = h * 256 / REF_H;
+    const VariantLayout *e = &s_variants[2];
+    s_lay.block_size = (BLOCK_SIZE * sx) >> 8;
+    s_lay.block_x = (e->block_x * sx) >> 8;
+    s_lay.block_y = (e->block_y * sy) >> 8;
+    s_lay.mario_x = (e->mario_x * sx) >> 8;
+    s_lay.mario_ground_y = h - s_lay.mario_size -
+        (((REF_H - e->mario_ground_y - MARIO_SIZE) * sy) >> 8);
+    s_lay.bg_x = (w > REF_W) ? (w - REF_W) / 2 : 0;
+    s_lay.bg_y = h - REF_H;
+    s_lay.date_x = (e->date_x * sx) >> 8;
+    s_lay.digit_y = (e->digit_y * sy) >> 8;
+    s_lay.digit_gap1 = (e->digit_gap1 * sx) >> 8;
+    s_lay.digit_gap2 = (e->digit_gap2 * sx) >> 8;
+    s_lay.digit_gap3 = (e->digit_gap3 * sx) >> 8;
+    s_lay.block_up_dy = (e->block_up_dy * sy) >> 8;
+    s_lay.digit_up_dy = (e->digit_up_dy * sy) >> 8;
+    s_lay.digit_down_dy = (e->digit_down_dy * sy) >> 8;
+    s_lay.jump_height = (e->jump_height * sy) >> 8;
+    return;
+  }
+  s_lay.block_x = v->block_x;
+  s_lay.block_y = v->block_y;
+  s_lay.mario_x = v->mario_x;
+  s_lay.mario_ground_y = v->mario_ground_y;
+  s_lay.bg_x = v->bg_x;
+  s_lay.bg_y = v->bg_y;
+  s_lay.date_x = v->date_x;
+  s_lay.digit_y = v->digit_y;
+  s_lay.digit_gap1 = v->digit_gap1;
+  s_lay.digit_gap2 = v->digit_gap2;
+  s_lay.digit_gap3 = v->digit_gap3;
+  s_lay.block_up_dy = v->block_up_dy;
+  s_lay.digit_up_dy = v->digit_up_dy;
+  s_lay.digit_down_dy = v->digit_down_dy;
+  s_lay.jump_height = v->jump_height;
 }
 
 typedef enum {
@@ -125,6 +183,7 @@ static GFont s_digit_font;
 static GFont s_small_font;
 
 static GBitmap *s_bg_bmp;
+static GColor s_bg_sky = GColorBlack;  // fill color for bg margins
 static GBitmap *s_block_bmp;
 static GBitmap *s_mario_normal_bmp;
 static GBitmap *s_mario_jump_bmp;
@@ -200,6 +259,31 @@ static void request_phone_data(void) {
   app_message_outbox_send();
 }
 
+// Exact-size background bitmap per screen resolution: the build generates
+// RESOURCE_ID_IMAGE_BG_* for every PNG in resources/images; the 144x168 and
+// 180x180 variants exist so small/round screens get a ground row that lands
+// exactly at the bottom (draw_bitmap_in_rect clips, never scales).
+typedef struct {
+  uint32_t base, h168, h180;
+} BgResMap;
+static const BgResMap s_bg_res_map[] = {
+  { RESOURCE_ID_IMAGE_BG_DAY, RESOURCE_ID_IMAGE_BG_DAY_144, RESOURCE_ID_IMAGE_BG_DAY_180 },
+  { RESOURCE_ID_IMAGE_BG_NIGHT, RESOURCE_ID_IMAGE_BG_NIGHT_144, RESOURCE_ID_IMAGE_BG_NIGHT_180 },
+  { RESOURCE_ID_IMAGE_BG_UNDERGROUND, RESOURCE_ID_IMAGE_BG_UNDERGROUND_144, RESOURCE_ID_IMAGE_BG_UNDERGROUND_180 },
+  { RESOURCE_ID_IMAGE_BG_CASTLE, RESOURCE_ID_IMAGE_BG_CASTLE_144, RESOURCE_ID_IMAGE_BG_CASTLE_180 },
+};
+
+static uint32_t bg_res_for_screen(uint32_t id) {
+  for (unsigned i = 0; i < sizeof(s_bg_res_map) / sizeof(s_bg_res_map[0]); i++) {
+    if (s_bg_res_map[i].base == id) {
+      if (s_screen_h == 168) return s_bg_res_map[i].h168;
+      if (s_screen_h == 180) return s_bg_res_map[i].h180;
+      break;
+    }
+  }
+  return id;
+}
+
 // Returns true when the visible background actually changed (first load
 // counts as "no change"), so the random-character mode can reroll exactly
 // on background switches.
@@ -226,6 +310,9 @@ static bool load_background(void) {
   bool changed = !s_bg_first_load && (id != s_bg_last_res);
   s_bg_first_load = false;
   s_bg_last_res = id;
+  s_bg_sky = (id == RESOURCE_ID_IMAGE_BG_DAY)
+      ? GColorFromRGB(29, 114, 252) : GColorBlack;
+  id = bg_res_for_screen(id);  // swap in the exact-size bitmap for this screen
   if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
   s_bg_bmp = gbitmap_create_with_resource(id);
   APP_LOG(APP_LOG_LEVEL_INFO, "bg: mode=%d hour=%d res=%u bmp=%s changed=%d",
@@ -293,7 +380,15 @@ static void load_weather_icon(void) {
 static void draw_background(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
-  if (s_bg_bmp) graphics_draw_bitmap_in_rect(ctx, s_bg_bmp, bounds);
+  // Fill first: areas outside the background bitmap (gabbro's margins) show
+  // the matching sky color instead of the window background.
+  graphics_context_set_fill_color(ctx, s_bg_sky);
+  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+  if (s_bg_bmp) {
+    graphics_draw_bitmap_in_rect(ctx, s_bg_bmp,
+        GRect(bounds.origin.x + s_lay.bg_x, bounds.origin.y + s_lay.bg_y,
+              bounds.size.w, bounds.size.h));
+  }
 }
 
 static void draw_top(Layer *layer, GContext *ctx) {

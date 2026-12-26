@@ -42,17 +42,19 @@
 // Static per-variant layout: every screen resolution gets hand-tuned values
 // instead of proportional scaling. Proportional scaling distorted the pixel
 // art (fractionally scaled blocks looked incomplete) and left the character
-// floating on round/small screens. Sprites (blocks, characters, digits) are
-// always drawn 1:1; only positions differ per variant.
+// floating on round/small screens. Small screens use pre-scaled sprite/font
+// tiers (_144 = 0.7x, _180 = 0.8x); emery/gabbro draw the 1:1 art.
 #define REF_W 200
 #define REF_H 228
 
 typedef struct {
   int block_size;   // one time block (square)
+  int digit_px;     // digit font size for this tier
+  int one_fix;      // kerning correction for the narrow "1" glyph
   int block_x;
   int block_y;
   int mario_x;
-  int mario_size;       // sprite art is fixed-size; never scaled
+  int mario_size;       // sprite tier size for this resolution (see s_variants)
   int mario_ground_y;
   int bg_x;             // background bitmap anchor (see s_variants)
   int bg_y;
@@ -70,6 +72,7 @@ typedef struct {
 
 typedef struct {
   int w, h;
+  int block_size, mario_size, digit_px;  // sprite tier sizes for this resolution
   int bg_x, bg_y;              // background bitmap anchor (drawn 1:1, clipped)
   int block_x, block_y;        // two-block time row
   int mario_x, mario_ground_y; // character placement
@@ -87,16 +90,18 @@ typedef struct {
 // fills the margins with sky. mario_ground_y places the character's feet
 // 6 px below the top of the ground-brick row (emery convention).
 static const VariantLayout s_variants[] = {
-  // 144x168 — aplite, basalt, diorite, flint: exact-size bg (_144).
-  { 144, 168,   0,   0,   2, 18,   38,  91, 27, 19, 29, 42, 29, -35, -29, 45, 40 },
-  // 180x180 — chalk (round): exact-size bg (_180); block row at y=34 keeps
-  // the top corners inside the circular mask.
-  { 180, 180,   0,   0,  20, 34,   56, 102,  0, 19, 29, 42, 29, -38, -32, 48, 43 },
+  // 144x168 — aplite, basalt, diorite, flint: exact-size bg (_144),
+  // sprites at 0.7x tier (block 49, char 47, digits 24).
+  { 144, 168,  49, 47, 24,   0,   0,  23, 24,   48, 111, 27,  9, 20, 29, 20, -34, -28, 43, 38 },
+  // 180x180 — chalk (round): exact-size bg (_180), sprites at 0.8x tier
+  // (block 56, char 54, digits 27); block row at y=34 keeps the top corners
+  // inside the circular mask.
+  { 180, 180,  56, 54, 27,   0,   0,  34, 34,   63, 115,  0, 11, 23, 34, 23, -30, -26, 39, 34 },
   // 200x228 — emery (reference design; identical to the original values)
-  { 200, 228,   0,   0,  31, 34,   64, 145, 38, 19, 29, 42, 29, -48, -40, 61, 54 },
+  { 200, 228,  70, 67, 34,   0,   0,  31, 34,   64, 145, 38, 19, 29, 42, 29, -48, -40, 61, 54 },
   // 260x260 — gabbro (round): bg centered horizontally, bottom-aligned;
-  // the leftover margins are filled with sky.
-  { 260, 260,  30,  32,  60, 60,   96, 177,  0, 19, 29, 42, 29, -55, -46, 70, 62 },
+  // the leftover margins are filled with sky. Sprites stay 1:1.
+  { 260, 260,  70, 67, 34,  30,  32,  60, 60,   96, 177,  0, 19, 29, 42, 29, -55, -46, 70, 62 },
 };
 
 static Layout s_lay;
@@ -108,8 +113,6 @@ static void compute_layout(int w, int h) {
   s_screen_h = h;
   s_round_screen = (w == h);
   s_compact_date = (w == h) || (w < REF_W);
-  s_lay.mario_size = MARIO_SIZE;  // sprite art, never scaled
-  s_lay.block_size = BLOCK_SIZE;  // blocks drawn 1:1 on every screen
   s_lay.bat_y = s_round_screen ? (h - 13) / 2 : 7;
 
   const VariantLayout *v = NULL;
@@ -122,6 +125,9 @@ static void compute_layout(int w, int h) {
     int sy = h * 256 / REF_H;
     const VariantLayout *e = &s_variants[2];
     s_lay.block_size = (BLOCK_SIZE * sx) >> 8;
+    s_lay.mario_size = (MARIO_SIZE * sy) >> 8;
+    s_lay.digit_px = (34 * sy) >> 8;
+    s_lay.one_fix = (s_lay.digit_px * 3 + 17) / 34;
     s_lay.block_x = (e->block_x * sx) >> 8;
     s_lay.block_y = (e->block_y * sy) >> 8;
     s_lay.mario_x = (e->mario_x * sx) >> 8;
@@ -140,6 +146,10 @@ static void compute_layout(int w, int h) {
     s_lay.jump_height = (e->jump_height * sy) >> 8;
     return;
   }
+  s_lay.block_size = v->block_size;
+  s_lay.mario_size = v->mario_size;
+  s_lay.digit_px = v->digit_px;
+  s_lay.one_fix = (v->digit_px * 3 + 17) / 34;
   s_lay.block_x = v->block_x;
   s_lay.block_y = v->block_y;
   s_lay.mario_x = v->mario_x;
@@ -259,25 +269,33 @@ static void request_phone_data(void) {
   app_message_outbox_send();
 }
 
-// Exact-size background bitmap per screen resolution: the build generates
-// RESOURCE_ID_IMAGE_BG_* for every PNG in resources/images; the 144x168 and
-// 180x180 variants exist so small/round screens get a ground row that lands
-// exactly at the bottom (draw_bitmap_in_rect clips, never scales).
+// Resources with a downscaled tier variant (_144 / _180) are mapped here;
+// res_for_screen() picks the tier matching the screen height. Sprites and the
+// digit font are pre-scaled assets because graphics_draw_bitmap_in_rect never
+// scales — smaller screens get smaller art instead of oversized art.
 typedef struct {
   uint32_t base, h168, h180;
-} BgResMap;
-static const BgResMap s_bg_res_map[] = {
+} ResMap;
+static const ResMap s_res_map[] = {
   { RESOURCE_ID_IMAGE_BG_DAY, RESOURCE_ID_IMAGE_BG_DAY_144, RESOURCE_ID_IMAGE_BG_DAY_180 },
   { RESOURCE_ID_IMAGE_BG_NIGHT, RESOURCE_ID_IMAGE_BG_NIGHT_144, RESOURCE_ID_IMAGE_BG_NIGHT_180 },
   { RESOURCE_ID_IMAGE_BG_UNDERGROUND, RESOURCE_ID_IMAGE_BG_UNDERGROUND_144, RESOURCE_ID_IMAGE_BG_UNDERGROUND_180 },
   { RESOURCE_ID_IMAGE_BG_CASTLE, RESOURCE_ID_IMAGE_BG_CASTLE_144, RESOURCE_ID_IMAGE_BG_CASTLE_180 },
+  { RESOURCE_ID_IMAGE_BLOCK, RESOURCE_ID_IMAGE_BLOCK_144, RESOURCE_ID_IMAGE_BLOCK_180 },
+  { RESOURCE_ID_IMAGE_MARIO_NORMAL, RESOURCE_ID_IMAGE_MARIO_NORMAL_144, RESOURCE_ID_IMAGE_MARIO_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_MARIO_JUMP, RESOURCE_ID_IMAGE_MARIO_JUMP_144, RESOURCE_ID_IMAGE_MARIO_JUMP_180 },
+  { RESOURCE_ID_IMAGE_LUIGI_NORMAL, RESOURCE_ID_IMAGE_LUIGI_NORMAL_144, RESOURCE_ID_IMAGE_LUIGI_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_LUIGI_JUMP, RESOURCE_ID_IMAGE_LUIGI_JUMP_144, RESOURCE_ID_IMAGE_LUIGI_JUMP_180 },
+  { RESOURCE_ID_IMAGE_BOWSER_NORMAL, RESOURCE_ID_IMAGE_BOWSER_NORMAL_144, RESOURCE_ID_IMAGE_BOWSER_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_BOWSER_JUMP, RESOURCE_ID_IMAGE_BOWSER_JUMP_144, RESOURCE_ID_IMAGE_BOWSER_JUMP_180 },
+  { RESOURCE_ID_FONT_DIGITS_34, RESOURCE_ID_FONT_DIGITS_24, RESOURCE_ID_FONT_DIGITS_27 },
 };
 
-static uint32_t bg_res_for_screen(uint32_t id) {
-  for (unsigned i = 0; i < sizeof(s_bg_res_map) / sizeof(s_bg_res_map[0]); i++) {
-    if (s_bg_res_map[i].base == id) {
-      if (s_screen_h == 168) return s_bg_res_map[i].h168;
-      if (s_screen_h == 180) return s_bg_res_map[i].h180;
+static uint32_t res_for_screen(uint32_t id) {
+  for (unsigned i = 0; i < sizeof(s_res_map) / sizeof(s_res_map[0]); i++) {
+    if (s_res_map[i].base == id) {
+      if (s_screen_h == 168) return s_res_map[i].h168;
+      if (s_screen_h == 180) return s_res_map[i].h180;
       break;
     }
   }
@@ -312,7 +330,7 @@ static bool load_background(void) {
   s_bg_last_res = id;
   s_bg_sky = (id == RESOURCE_ID_IMAGE_BG_DAY)
       ? GColorFromRGB(29, 114, 252) : GColorBlack;
-  id = bg_res_for_screen(id);  // swap in the exact-size bitmap for this screen
+  id = res_for_screen(id);  // swap in the tier variant for this screen
   if (s_bg_bmp) gbitmap_destroy(s_bg_bmp);
   s_bg_bmp = gbitmap_create_with_resource(id);
   APP_LOG(APP_LOG_LEVEL_INFO, "bg: mode=%d hour=%d res=%u bmp=%s changed=%d",
@@ -326,16 +344,16 @@ static void load_character(void) {
   if (s_mario_jump_bmp) gbitmap_destroy(s_mario_jump_bmp);
   switch (s_character) {
     case 1:
-      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LUIGI_NORMAL);
-      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LUIGI_JUMP);
+      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_LUIGI_NORMAL));
+      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_LUIGI_JUMP));
       break;
     case 2:
-      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BOWSER_NORMAL);
-      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BOWSER_JUMP);
+      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_BOWSER_NORMAL));
+      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_BOWSER_JUMP));
       break;
     default:
-      s_mario_normal_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_MARIO_NORMAL);
-      s_mario_jump_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_MARIO_JUMP);
+      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_MARIO_NORMAL));
+      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_MARIO_JUMP));
       break;
   }
   APP_LOG(APP_LOG_LEVEL_INFO, "char: mode=%d normal=%s jump=%s",
@@ -511,13 +529,13 @@ static void draw_time(Layer *layer, GContext *ctx) {
   // Dark drop shadow + maroon foreground, as in the original color face.
   // The "1" glyph is narrow, so it gets a small kerning correction like the
   // original face to keep the four digits evenly spaced.
-  const int one_fix = 3;
+  const int one_fix = s_lay.one_fix;
   for (int pass = 0; pass < 2; pass++) {
     graphics_context_set_text_color(ctx, pass == 0 ? GColorBlack : GColorBulgarianRose);
     GRect r = bounds;
     r.origin.x += (pass == 0 ? 3 : 2);
     r.origin.y += s_lay.digit_y;
-    r.size.w = 34;
+    r.size.w = s_lay.digit_px;
 
     if (s_hour_text[0] == '1') r.origin.x -= one_fix;
     snprintf(buf, sizeof(buf), "%c", s_hour_text[0]);
@@ -849,11 +867,11 @@ static void window_load(Window *window) {
   layer_add_child(root, s_mario_layer);
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: layers created");
 
-  s_digit_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_DIGITS_34));
+  s_digit_font = fonts_load_custom_font(resource_get_handle(res_for_screen(RESOURCE_ID_FONT_DIGITS_34)));
   s_small_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_SMALL_11));
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: fonts loaded (%p, %p)", (void *)s_digit_font, (void *)s_small_font);
 
-  s_block_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BLOCK);
+  s_block_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_BLOCK));
   s_watch_battery_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_WATCH_BATTERY);
   s_charging_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_BATTERY_CHARGING);
   s_no_phone_bmp = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_NO_PHONE);

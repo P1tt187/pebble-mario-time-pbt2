@@ -255,6 +255,88 @@
           "name": "FONT_SMALL_11",
           "file": "fonts/emulogic.ttf",
           "characterRegex": "[,0-9A-Z]"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BLOCK_144",
+          "file": "images/block_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_NORMAL_144",
+          "file": "images/mario_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_JUMP_144",
+          "file": "images/mario_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_NORMAL_144",
+          "file": "images/luigi_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_JUMP_144",
+          "file": "images/luigi_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_NORMAL_144",
+          "file": "images/bowser_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_JUMP_144",
+          "file": "images/bowser_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BLOCK_180",
+          "file": "images/block_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_NORMAL_180",
+          "file": "images/mario_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MARIO_JUMP_180",
+          "file": "images/mario_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_NORMAL_180",
+          "file": "images/luigi_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LUIGI_JUMP_180",
+          "file": "images/luigi_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_NORMAL_180",
+          "file": "images/bowser_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_BOWSER_JUMP_180",
+          "file": "images/bowser_jump_180.png"
+        },
+        {
+          "type": "font",
+          "name": "FONT_DIGITS_24",
+          "file": "fonts/Gamegirl_24.ttf",
+          "characterRegex": "[0-9]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_DIGITS_27",
+          "file": "fonts/Gamegirl_27.ttf",
+          "characterRegex": "[0-9]"
         }
       ]
     }

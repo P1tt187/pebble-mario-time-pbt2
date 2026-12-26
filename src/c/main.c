@@ -485,7 +485,10 @@ static void update_time(struct tm *tick_time, bool animate) {
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   update_time(tick_time, true);
   if (units_changed & HOUR_UNIT) {
-    if (load_background() && s_random_character) s_character = rand() % CHARACTER_COUNT;
+    if (load_background() && s_random_character) {
+      s_character = rand() % CHARACTER_COUNT;
+      persist_write_int(PERSIST_CHARACTER, s_character);
+    }
     load_character();
     if (s_vibe_hour) {
       static const uint32_t segments[] = {50, 100, 50, 100, 50, 100, 50};
@@ -566,8 +569,15 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
 
   t = dict_find(iter, MESSAGE_KEY_random_character);
   if (t) {
+    bool was_random = s_random_character;
     s_random_character = t->value->int8 != 0;
     persist_write_bool(PERSIST_RANDOM_CHARACTER, s_random_character);
+    if (s_random_character && !was_random) {
+      // Roll once when random mode is enabled so it never falls back to Mario.
+      s_character = rand() % CHARACTER_COUNT;
+      persist_write_int(PERSIST_CHARACTER, s_character);
+      load_character();
+    }
   }
 
   t = dict_find(iter, MESSAGE_KEY_character);
@@ -601,6 +611,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (changed_bg) {
     if (load_background() && s_random_character) {
       s_character = rand() % CHARACTER_COUNT;
+      persist_write_int(PERSIST_CHARACTER, s_character);
       load_character();
     }
   }

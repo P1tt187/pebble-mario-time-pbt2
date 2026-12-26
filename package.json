@@ -151,6 +151,46 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_PEACH_NORMAL",
+          "file": "images/peach_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PEACH_JUMP",
+          "file": "images/peach_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_NORMAL",
+          "file": "images/toad_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_JUMP",
+          "file": "images/toad_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_NORMAL",
+          "file": "images/yoshi_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_JUMP",
+          "file": "images/yoshi_jump.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_NORMAL",
+          "file": "images/wario_normal.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_JUMP",
+          "file": "images/wario_jump.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_BLOCK",
           "file": "images/block.png"
         },
@@ -293,6 +333,46 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_PEACH_NORMAL_144",
+          "file": "images/peach_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PEACH_JUMP_144",
+          "file": "images/peach_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_NORMAL_144",
+          "file": "images/toad_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_JUMP_144",
+          "file": "images/toad_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_NORMAL_144",
+          "file": "images/yoshi_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_JUMP_144",
+          "file": "images/yoshi_jump_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_NORMAL_144",
+          "file": "images/wario_normal_144.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_JUMP_144",
+          "file": "images/wario_jump_144.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_BLOCK_180",
           "file": "images/block_180.png"
         },
@@ -325,6 +405,46 @@
           "type": "bitmap",
           "name": "IMAGE_BOWSER_JUMP_180",
           "file": "images/bowser_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PEACH_NORMAL_180",
+          "file": "images/peach_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PEACH_JUMP_180",
+          "file": "images/peach_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_NORMAL_180",
+          "file": "images/toad_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_JUMP_180",
+          "file": "images/toad_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_NORMAL_180",
+          "file": "images/yoshi_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_JUMP_180",
+          "file": "images/yoshi_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_NORMAL_180",
+          "file": "images/wario_normal_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_WARIO_JUMP_180",
+          "file": "images/wario_jump_180.png"
         },
         {
           "type": "font",

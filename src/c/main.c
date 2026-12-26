@@ -35,9 +35,10 @@
 #define PERSIST_TEMP_UNITS 12
 #define PERSIST_RANDOM_CHARACTER 13
 
-// Number of selectable characters (Mario, Luigi, Bowser); used for the
-// random-character mode, which rerolls on every background change.
-#define CHARACTER_COUNT 3
+// Number of selectable characters (Mario, Luigi, Bowser, Peach, Toad,
+// Yoshi, Wario); used for the random-character mode, which rerolls on
+// every background change. Keep in sync with the config page dropdown.
+#define CHARACTER_COUNT 7
 
 // Static per-variant layout: every screen resolution gets hand-tuned values
 // instead of proportional scaling. Proportional scaling distorted the pixel
@@ -234,7 +235,7 @@ static bool s_show_weather = true;
 static bool s_vibe = false;
 static bool s_vibe_hour = false;
 static int s_background_mode = 0;   // 0=auto, 1=day, 2=night, 3=underground, 4=castle
-static int s_character = 0;         // 0=Mario, 1=Luigi, 2=Bowser
+static int s_character = 0;         // index into s_characters
 static bool s_random_character = false;
 static uint32_t s_bg_last_res = 0;  // last background resource id, for change detection
 static bool s_bg_first_load = true;
@@ -291,6 +292,14 @@ static const ResMap s_res_map[] = {
   { RESOURCE_ID_IMAGE_LUIGI_JUMP, RESOURCE_ID_IMAGE_LUIGI_JUMP_144, RESOURCE_ID_IMAGE_LUIGI_JUMP_180 },
   { RESOURCE_ID_IMAGE_BOWSER_NORMAL, RESOURCE_ID_IMAGE_BOWSER_NORMAL_144, RESOURCE_ID_IMAGE_BOWSER_NORMAL_180 },
   { RESOURCE_ID_IMAGE_BOWSER_JUMP, RESOURCE_ID_IMAGE_BOWSER_JUMP_144, RESOURCE_ID_IMAGE_BOWSER_JUMP_180 },
+  { RESOURCE_ID_IMAGE_PEACH_NORMAL, RESOURCE_ID_IMAGE_PEACH_NORMAL_144, RESOURCE_ID_IMAGE_PEACH_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_PEACH_JUMP, RESOURCE_ID_IMAGE_PEACH_JUMP_144, RESOURCE_ID_IMAGE_PEACH_JUMP_180 },
+  { RESOURCE_ID_IMAGE_TOAD_NORMAL, RESOURCE_ID_IMAGE_TOAD_NORMAL_144, RESOURCE_ID_IMAGE_TOAD_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_TOAD_JUMP, RESOURCE_ID_IMAGE_TOAD_JUMP_144, RESOURCE_ID_IMAGE_TOAD_JUMP_180 },
+  { RESOURCE_ID_IMAGE_YOSHI_NORMAL, RESOURCE_ID_IMAGE_YOSHI_NORMAL_144, RESOURCE_ID_IMAGE_YOSHI_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_YOSHI_JUMP, RESOURCE_ID_IMAGE_YOSHI_JUMP_144, RESOURCE_ID_IMAGE_YOSHI_JUMP_180 },
+  { RESOURCE_ID_IMAGE_WARIO_NORMAL, RESOURCE_ID_IMAGE_WARIO_NORMAL_144, RESOURCE_ID_IMAGE_WARIO_NORMAL_180 },
+  { RESOURCE_ID_IMAGE_WARIO_JUMP, RESOURCE_ID_IMAGE_WARIO_JUMP_144, RESOURCE_ID_IMAGE_WARIO_JUMP_180 },
   { RESOURCE_ID_FONT_DIGITS_34, RESOURCE_ID_FONT_DIGITS_24, RESOURCE_ID_FONT_DIGITS_27 },
 };
 
@@ -342,23 +351,27 @@ static bool load_background(void) {
   return changed;
 }
 
+// Character sprite pairs in config-dropdown order. Base IDs are mapped to
+// the pre-scaled tier for the current resolution by res_for_screen().
+typedef struct {
+  uint32_t normal, jump;
+} CharacterResources;
+static const CharacterResources s_characters[CHARACTER_COUNT] = {
+  { RESOURCE_ID_IMAGE_MARIO_NORMAL, RESOURCE_ID_IMAGE_MARIO_JUMP },
+  { RESOURCE_ID_IMAGE_LUIGI_NORMAL, RESOURCE_ID_IMAGE_LUIGI_JUMP },
+  { RESOURCE_ID_IMAGE_BOWSER_NORMAL, RESOURCE_ID_IMAGE_BOWSER_JUMP },
+  { RESOURCE_ID_IMAGE_PEACH_NORMAL, RESOURCE_ID_IMAGE_PEACH_JUMP },
+  { RESOURCE_ID_IMAGE_TOAD_NORMAL, RESOURCE_ID_IMAGE_TOAD_JUMP },
+  { RESOURCE_ID_IMAGE_YOSHI_NORMAL, RESOURCE_ID_IMAGE_YOSHI_JUMP },
+  { RESOURCE_ID_IMAGE_WARIO_NORMAL, RESOURCE_ID_IMAGE_WARIO_JUMP },
+};
+
 static void load_character(void) {
   if (s_mario_normal_bmp) gbitmap_destroy(s_mario_normal_bmp);
   if (s_mario_jump_bmp) gbitmap_destroy(s_mario_jump_bmp);
-  switch (s_character) {
-    case 1:
-      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_LUIGI_NORMAL));
-      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_LUIGI_JUMP));
-      break;
-    case 2:
-      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_BOWSER_NORMAL));
-      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_BOWSER_JUMP));
-      break;
-    default:
-      s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_MARIO_NORMAL));
-      s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(RESOURCE_ID_IMAGE_MARIO_JUMP));
-      break;
-  }
+  int idx = (s_character >= 0 && s_character < CHARACTER_COUNT) ? s_character : 0;
+  s_mario_normal_bmp = gbitmap_create_with_resource(res_for_screen(s_characters[idx].normal));
+  s_mario_jump_bmp = gbitmap_create_with_resource(res_for_screen(s_characters[idx].jump));
   APP_LOG(APP_LOG_LEVEL_INFO, "char: mode=%d normal=%s jump=%s",
           s_character, s_mario_normal_bmp ? "ok" : "NULL", s_mario_jump_bmp ? "ok" : "NULL");
   layer_mark_dirty(s_mario_layer);

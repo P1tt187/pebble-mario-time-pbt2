@@ -1,4 +1,5 @@
-// Mario Time for PBT2 — emery (200x228)
+// Mario Time for PBT2 — emery (200x228) reference; bounds-relative layout
+// scales the whole composition proportionally to the actual screen size.
 // Recreated from the Mario Time Watchface screenshots and documentation.
 // Original concept: Denis Dzyubenko; color mod: Alexey Avdyukhin (GPLv2+).
 
@@ -41,6 +42,62 @@
 // Number of selectable characters (Mario, Luigi, Bowser); used for the
 // random-character mode, which rerolls on every background change.
 #define CHARACTER_COUNT 3
+
+// Bounds-relative layout: emery (REF_W x REF_H) is the reference design.
+// Every absolute coordinate is scaled proportionally to the actual window
+// bounds, so the composition stays template-like on the other platforms.
+// On emery both scale factors are exactly 1.0 and the layout is unchanged.
+#define REF_W 200
+#define REF_H 228
+
+typedef struct {
+  int block_size;   // one time block (square)
+  int block_x;
+  int block_y;
+  int mario_x;
+  int mario_size;       // sprite art is fixed-size; never scaled
+  int mario_ground_y;
+  int date_x;
+  int bat_y;         // watch battery symbol y (mid-edge on round screens)
+  int digit_y;      // vertical offset of the digits inside the time layer
+  int digit_gap1;   // hour tens -> hour ones
+  int digit_gap2;   // hour ones -> minute tens
+  int digit_gap3;   // minute tens -> minute ones
+  int block_up_dy;
+  int digit_up_dy;
+  int digit_down_dy;
+  int jump_height;
+} Layout;
+
+static Layout s_lay;
+static bool s_round_screen;  // square bounds => circular mask (chalk, gabbro)
+static bool s_compact_date;  // narrow/round screens: short date without weekday
+
+// Fixed-point scale factors: x by w/REF_W, y by h/REF_H (>> 8).
+static void compute_layout(int w, int h) {
+  int sx = w * 256 / REF_W;
+  int sy = h * 256 / REF_H;
+  s_round_screen = (w == h);
+  s_compact_date = (w == h) || (w < REF_W);
+  s_lay.block_size = (BLOCK_SIZE * sx) >> 8;
+  s_lay.block_x = (BLOCK_X * sx) >> 8;
+  s_lay.block_y = (BLOCK_Y * sy) >> 8;
+  s_lay.mario_x = (MARIO_X * sx) >> 8;
+  s_lay.mario_size = MARIO_SIZE;  // fixed sprite art, drawn 1:1 on any screen
+  // Keep the same bottom margin (16 px on emery) below the character.
+  s_lay.mario_ground_y = h - s_lay.mario_size -
+      (((REF_H - MARIO_GROUND_Y - MARIO_SIZE) * sy) >> 8);
+  s_lay.date_x = (38 * sx) >> 8;
+  s_lay.bat_y = s_round_screen ? (h - 13) / 2 : 7;
+  s_lay.digit_y = (19 * sy) >> 8;
+  s_lay.digit_gap1 = (29 * sx) >> 8;
+  s_lay.digit_gap2 = (42 * sx) >> 8;
+  s_lay.digit_gap3 = (29 * sx) >> 8;
+  s_lay.block_up_dy = (BLOCK_UP_DY * sy) >> 8;
+  s_lay.digit_up_dy = (DIGIT_UP_DY * sy) >> 8;
+  s_lay.digit_down_dy = (DIGIT_DOWN_DY * sy) >> 8;
+  s_lay.jump_height = (JUMP_HEIGHT * sy) >> 8;
+}
 
 typedef enum {
   ANIM_IDLE = 0,
@@ -242,17 +299,21 @@ static void draw_background(Layer *layer, GContext *ctx) {
 static void draw_top(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
   graphics_context_set_text_color(ctx, GColorWhite);
-  if (s_show_weather || s_background_mode == 0) {
-    // White date text over the sky, matching the appstore screenshots
-  }
-  GRect date_rect = GRect(38, 7, bounds.size.w - 38 - 38, 20);
+  // Round screens (square bounds: chalk, gabbro) clip their corners with the
+  // circular mask, so the date is centred and the battery symbol moves to the
+  // middle of the right edge — the same adaptation the original face used.
+  bool round_screen = s_round_screen;
+  GRect date_rect = round_screen
+      ? GRect(0, 7, bounds.size.w, 20)
+      : GRect(s_lay.date_x, 7, bounds.size.w - 2 * s_lay.date_x, 20);
   graphics_draw_text(ctx, s_date_text, s_small_font, date_rect,
-                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+                     GTextOverflowModeFill,
+                     round_screen ? GTextAlignmentCenter : GTextAlignmentLeft, NULL);
 
   if (s_show_battery && s_watch_battery_bmp) {
     GRect bat_rect = gbitmap_get_bounds(s_watch_battery_bmp);
     bat_rect.origin.x = bounds.size.w - bat_rect.size.w - 5;
-    bat_rect.origin.y = 7;
+    bat_rect.origin.y = s_lay.bat_y;
     graphics_context_set_compositing_mode(ctx, GCompOpSet);
     graphics_draw_bitmap_in_rect(ctx, s_charging ? s_charging_bmp : s_watch_battery_bmp,
                                  bat_rect);
@@ -344,8 +405,8 @@ static void draw_left_info(Layer *layer, GContext *ctx) {
 static void draw_blocks(Layer *layer, GContext *ctx) {
   (void)layer;
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
-  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(0, 0, BLOCK_SIZE, BLOCK_SIZE));
-  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(BLOCK_SIZE, 0, BLOCK_SIZE, BLOCK_SIZE));
+  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(0, 0, s_lay.block_size, s_lay.block_size));
+  graphics_draw_bitmap_in_rect(ctx, s_block_bmp, GRect(s_lay.block_size, 0, s_lay.block_size, s_lay.block_size));
 }
 
 static void draw_time(Layer *layer, GContext *ctx) {
@@ -360,7 +421,7 @@ static void draw_time(Layer *layer, GContext *ctx) {
     graphics_context_set_text_color(ctx, pass == 0 ? GColorBlack : GColorBulgarianRose);
     GRect r = bounds;
     r.origin.x += (pass == 0 ? 3 : 2);
-    r.origin.y += 19;
+    r.origin.y += s_lay.digit_y;
     r.size.w = 34;
 
     if (s_hour_text[0] == '1') r.origin.x -= one_fix;
@@ -368,21 +429,21 @@ static void draw_time(Layer *layer, GContext *ctx) {
     graphics_draw_text(ctx, buf, s_digit_font, r,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     if (s_hour_text[0] == '1') r.origin.x += one_fix;
-    r.origin.x += 29;
+    r.origin.x += s_lay.digit_gap1;
 
     if (s_hour_text[1] == '1') r.origin.x += one_fix;
     snprintf(buf, sizeof(buf), "%c", s_hour_text[1]);
     graphics_draw_text(ctx, buf, s_digit_font, r,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     if (s_hour_text[1] == '1') r.origin.x -= one_fix;
-    r.origin.x += 42;
+    r.origin.x += s_lay.digit_gap2;
 
     if (s_minute_text[0] == '1') r.origin.x -= one_fix;
     snprintf(buf, sizeof(buf), "%c", s_minute_text[0]);
     graphics_draw_text(ctx, buf, s_digit_font, r,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     if (s_minute_text[0] == '1') r.origin.x += one_fix;
-    r.origin.x += 29;
+    r.origin.x += s_lay.digit_gap3;
 
     if (s_minute_text[1] == '1') r.origin.x += one_fix;
     snprintf(buf, sizeof(buf), "%c", s_minute_text[1]);
@@ -404,11 +465,13 @@ static void draw_mario(Layer *layer, GContext *ctx) {
 
 static void apply_animation_frames(void) {
   layer_set_frame(s_blocks_layer,
-                  GRect(BLOCK_X, BLOCK_Y + s_block_dy, BLOCK_SIZE * 2, BLOCK_SIZE));
+                  GRect(s_lay.block_x, s_lay.block_y + s_block_dy,
+                       s_lay.block_size * 2, s_lay.block_size));
   layer_set_frame(s_time_layer,
-                  GRect(0, s_digit_dy, BLOCK_SIZE * 2, BLOCK_SIZE));
+                  GRect(0, s_digit_dy, s_lay.block_size * 2, s_lay.block_size));
   layer_set_frame(s_mario_layer,
-                  GRect(MARIO_X, MARIO_GROUND_Y + s_mario_dy, MARIO_SIZE, MARIO_SIZE));
+                  GRect(s_lay.mario_x, s_lay.mario_ground_y + s_mario_dy,
+                       s_lay.mario_size, s_lay.mario_size));
 }
 
 static void animation_timer_callback(void *data) {
@@ -422,25 +485,25 @@ static void animation_timer_callback(void *data) {
   if (s_anim_ms < rise_end) {
     s_phase = ANIM_RISE;
     s_mario_airborne = true;
-    s_mario_dy = -JUMP_HEIGHT * ease_out(s_anim_ms * 100 / rise_end) / 100;
+    s_mario_dy = -s_lay.jump_height * ease_out(s_anim_ms * 100 / rise_end) / 100;
 
     int block_t = (s_anim_ms - BLOCK_DELAY_MS) * 100 / (rise_end - BLOCK_DELAY_MS);
     if (block_t < 0) block_t = 0;
-    s_block_dy = BLOCK_UP_DY * ease_out(block_t) / 100;
-    s_digit_dy = DIGIT_UP_DY * ease_out(block_t) / 100;
+    s_block_dy = s_lay.block_up_dy * ease_out(block_t) / 100;
+    s_digit_dy = s_lay.digit_up_dy * ease_out(block_t) / 100;
   } else if (s_anim_ms < fall_end) {
     if (s_phase == ANIM_RISE) {
       s_phase = ANIM_FALL;
       strcpy(s_hour_text, s_pending_hour);
       strcpy(s_minute_text, s_pending_minute);
-      s_digit_dy = DIGIT_DOWN_DY;
+      s_digit_dy = s_lay.digit_down_dy;
       layer_mark_dirty(s_time_layer);
     }
     int t = (s_anim_ms - rise_end) * 100 / (fall_end - rise_end);
-    s_mario_dy = -JUMP_HEIGHT * (100 - ease_in(t)) / 100;
+    s_mario_dy = -s_lay.jump_height * (100 - ease_in(t)) / 100;
     s_mario_airborne = true;
-    s_block_dy = BLOCK_UP_DY * (100 - ease_in(t)) / 100;
-    s_digit_dy = DIGIT_DOWN_DY * (100 - ease_in(t)) / 100;
+    s_block_dy = s_lay.block_up_dy * (100 - ease_in(t)) / 100;
+    s_digit_dy = s_lay.digit_down_dy * (100 - ease_in(t)) / 100;
   } else {
     s_anim_ms = 0;
     s_phase = ANIM_IDLE;
@@ -464,7 +527,10 @@ static void update_time(struct tm *tick_time, bool animate) {
   strftime(hour, sizeof(hour), clock_is_24h_style() ? "%H" : "%I", tick_time);
   strftime(minute, sizeof(minute), "%M", tick_time);
 
-  strftime(s_date_text, sizeof(s_date_text), "%a, %b %d", tick_time);
+  // Narrow and round screens have no room for the weekday next to the
+  // battery symbol / top arc; use the short form there.
+  strftime(s_date_text, sizeof(s_date_text),
+           s_compact_date ? "%b %d" : "%a, %b %d", tick_time);
   to_upcase(s_date_text);
   layer_mark_dirty(s_top_layer);
 
@@ -640,6 +706,10 @@ static void load_config(void) {
 static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
+  compute_layout(bounds.size.w, bounds.size.h);
+  APP_LOG(APP_LOG_LEVEL_INFO, "wl: layout %dx%d -> block=%d@(%d,%d) mario=%d@(%d,%d)",
+          bounds.size.w, bounds.size.h, s_lay.block_size, s_lay.block_x, s_lay.block_y,
+          s_lay.mario_size, s_lay.mario_x, s_lay.mario_ground_y);
 
   load_config();
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: config loaded");
@@ -651,24 +721,35 @@ static void window_load(Window *window) {
   layer_set_update_proc(s_bg_layer, draw_background);
   layer_add_child(root, s_bg_layer);
 
-  s_top_layer = layer_create(GRect(0, 0, bounds.size.w, 21));
+  // On round screens the watch battery symbol sits at mid-height (outside the
+  // 21px top strip), so the top layer must span down to it.
+  int top_h = s_round_screen ? s_lay.bat_y + 15 : 21;
+  s_top_layer = layer_create(GRect(0, 0, bounds.size.w, top_h));
   layer_set_update_proc(s_top_layer, draw_top);
   layer_add_child(root, s_top_layer);
 
   // Height 40 so the stacked phone battery (y=24..36) is not clipped.
-  s_left_layer = layer_create(GRect(0, 0, 50, 40));
+  // On round screens the slot sits at mid-height, where the circular mask
+  // is widest, instead of in the clipped top-left corner.
+  GRect left_frame = GRect(0, 0, 50, 40);
+  if (s_round_screen) {
+    left_frame.origin.y = (bounds.size.h - 40) / 2;
+  }
+  s_left_layer = layer_create(left_frame);
   layer_set_update_proc(s_left_layer, draw_left_info);
   layer_add_child(root, s_left_layer);
 
-  s_blocks_layer = layer_create(GRect(BLOCK_X, BLOCK_Y, BLOCK_SIZE * 2, BLOCK_SIZE));
+  s_blocks_layer = layer_create(GRect(s_lay.block_x, s_lay.block_y,
+                                      s_lay.block_size * 2, s_lay.block_size));
   layer_set_update_proc(s_blocks_layer, draw_blocks);
   layer_add_child(root, s_blocks_layer);
 
-  s_time_layer = layer_create(GRect(0, 0, BLOCK_SIZE * 2, BLOCK_SIZE));
+  s_time_layer = layer_create(GRect(0, 0, s_lay.block_size * 2, s_lay.block_size));
   layer_set_update_proc(s_time_layer, draw_time);
   layer_add_child(s_blocks_layer, s_time_layer);
 
-  s_mario_layer = layer_create(GRect(MARIO_X, MARIO_GROUND_Y, MARIO_SIZE, MARIO_SIZE));
+  s_mario_layer = layer_create(GRect(s_lay.mario_x, s_lay.mario_ground_y,
+                                     s_lay.mario_size, s_lay.mario_size));
   layer_set_update_proc(s_mario_layer, draw_mario);
   layer_add_child(root, s_mario_layer);
   APP_LOG(APP_LOG_LEVEL_INFO, "wl: layers created");

@@ -7,8 +7,8 @@ sides). Proportions follow user feedback: the face is narrow (8 columns,
 2 rows) and the vest is a 4-row band so the torso reads as a real body
 part; white trouser legs and red-orange feet sit at the bottom. The normal
 pose stands with the feet at the bottom like the other figures; the jump
-pose uses the splayed side-blob legs of the earlier normal design. A
-1-logical-pixel opaque-black outline ring is added around the body (same
+pose adds arms sticking out at the sides and legs that splay outward
+toward the feet. A 1-logical-pixel opaque-black outline ring is added around the body (same
 convention as all other characters), giving an 18x18 logical image that
 is nearest-neighbour upscaled to the physical tier sizes: 67x67
 (emery/gabbro), 47x47 (144 screens), 54x54 (180 screens).
@@ -54,8 +54,9 @@ NORMAL = [
     "....OOO..OOO....",
 ]
 
-# Jump pose: same narrow face and 4-row vest as NORMAL, but the splayed
-# side-blob legs of the earlier normal design (rows 13-15).
+# Jump pose: same narrow face and 4-row vest as NORMAL, but with the arms
+# sticking out at the sides (row 10) and the legs splaying outward toward
+# the feet at the bottom (rows 13-15).
 JUMP = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",
@@ -67,12 +68,12 @@ JUMP = [
     "....TKTTTTKT....",
     "....TTTKKTTT....",
     "..OOOOOOOOOOOO..",
+    "OOOOOOOOOOOOOOOO",
     "..OOOOOOOOOOOO..",
     "..OOOOOOOOOOOO..",
-    "..OOOOOOOOOOOO..",
-    "..OOOWWWWWWOOO..",
-    "..OOOWWWWWWOOO..",
-    "..OOOWWWWWWOOO..",
+    "....WW....WW....",
+    "...WW......WW...",
+    "..OO........OO..",
 ]
 
 def check(grid, name):

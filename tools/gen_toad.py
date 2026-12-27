@@ -3,14 +3,15 @@
 
 Design: 16x16 logical body grid, front-facing, modelled on the user's
 reference crop (white mushroom cap with three red spots - centre plus both
-sides, tan face with two black eyes and a small mouth, red-orange vest
-band, white trouser legs, red-orange feet at the bottom). The normal pose
-stands with the feet at the bottom like the other figures; the jump pose
-reuses the earlier splayed-limb design verbatim. A 1-logical-pixel
-opaque-black outline ring is added around the body (same convention as all
-other characters), giving an 18x18 logical image that is nearest-neighbour
-upscaled to the physical tier sizes: 67x67 (emery/gabbro), 47x47 (144
-screens), 54x54 (180 screens).
+sides). Proportions follow user feedback: the face is narrow (8 columns,
+2 rows) and the vest is a 4-row band so the torso reads as a real body
+part; white trouser legs and red-orange feet sit at the bottom. The normal
+pose stands with the feet at the bottom like the other figures; the jump
+pose uses the splayed side-blob legs of the earlier normal design. A
+1-logical-pixel opaque-black outline ring is added around the body (same
+convention as all other characters), giving an 18x18 logical image that
+is nearest-neighbour upscaled to the physical tier sizes: 67x67
+(emery/gabbro), 47x47 (144 screens), 54x54 (180 screens).
 
 The reference crop still had leftover dark background on its left edge; that
 is deliberately NOT carried over - the grid below is clean and symmetric.
@@ -31,8 +32,9 @@ COLORS = {
 # canonical palette order: 0 transparent, then opaque entries in this order
 ORDER = ['K', 'W', 'R', 'O', 'T']
 
-# Standing pose: vest band (rows 10-11), white trouser legs with a gap
-# between them (rows 12-13), feet at the bottom (rows 14-15).
+# Standing pose: narrow 2-row face (rows 7-8), 4-row vest (rows 9-12),
+# white trouser legs with a gap between them (rows 13-14), feet at the
+# bottom (row 15).
 NORMAL = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",
@@ -41,19 +43,19 @@ NORMAL = [
     "RRWWWWRRRRWWWWRR",
     "RRWWWWRRRRWWWWRR",
     "RRWWWWWWWWWWWWRR",
-    "...TTTTTTTTTT...",
-    "...TTKTTTTKTT...",
-    "...TTTTKKTTTT...",
+    "....TKTTTTKT....",
+    "....TTTKKTTT....",
+    "..OOOOOOOOOOOO..",
+    "..OOOOOOOOOOOO..",
     "..OOOOOOOOOOOO..",
     "..OOOOOOOOOOOO..",
     "....WWW..WWW....",
     "....WWW..WWW....",
-    "....OOO..OOO....",
     "....OOO..OOO....",
 ]
 
-# Jump pose: the earlier normal design verbatim (splayed side blobs and
-# small mouth), per the user's choice to keep that look as the jump image.
+# Jump pose: same narrow face and 4-row vest as NORMAL, but the splayed
+# side-blob legs of the earlier normal design (rows 13-15).
 JUMP = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",
@@ -62,12 +64,12 @@ JUMP = [
     "RRWWWWRRRRWWWWRR",
     "RRWWWWRRRRWWWWRR",
     "RRWWWWWWWWWWWWRR",
-    "...TTTTTTTTTT...",
-    "...TTKTTTTKTT...",
-    "...TTTTKKTTTT...",
+    "....TKTTTTKT....",
+    "....TTTKKTTT....",
     "..OOOOOOOOOOOO..",
     "..OOOOOOOOOOOO..",
-    "....WWWWWWWW....",
+    "..OOOOOOOOOOOO..",
+    "..OOOOOOOOOOOO..",
     "..OOOWWWWWWOOO..",
     "..OOOWWWWWWOOO..",
     "..OOOWWWWWWOOO..",

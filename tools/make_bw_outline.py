@@ -17,6 +17,12 @@ on B/W he collapses into a solid black blob. His B/W variant therefore also
 remaps the green body to white, which turns eyes, mouth and back patches into
 black details on a white silhouette - the same "coloured parts become white"
 effect Bowser gets for free, made explicit for Yoshi.
+
+That remap has one side effect: Yoshi's belly and eyes are white in the colour
+art too, so once the body turns white they merge with it and the shapes vanish.
+interior_detail() therefore draws a 1-logical-pixel black contour around every
+body-coloured cell that borders an embedded white region (belly, eyes), giving
+the B/W viewer readable shapes and patterns inside the white silhouette.
 """
 from PIL import Image
 import os
@@ -30,12 +36,67 @@ WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 # per-character palette remaps applied before the border recolour
 REMAPS = {'yoshi': {(0, 170, 0): WHITE}}
+# character sheets are designed on an 18x18 logical grid (16x16 body plus the
+# 1-logical-pixel outline ring); interior contours are computed on that grid
+LOGICAL = 18
 
 
-def bw_variant(src, dst, remap=None):
+def interior_detail(im):
+    """Draw 1-logical-pixel black contours around embedded white regions.
+
+    Yoshi's B/W variant remaps his green body to white; his belly and eyes are
+    white in the colour art as well, so without extra lines they merge with the
+    body into one blank shape. Every body-coloured cell that 4-borders an
+    embedded white cell becomes opaque black here, which traces the belly, eye
+    and mouth shapes as visible contours inside the white silhouette.
+
+    The contour is computed on the logical grid recovered from the
+    nearest-neighbour-upscaled image (one sample per logical cell centre) and
+    painted back block-exact, so lines stay exactly 1 logical pixel wide.
+    """
+    px = im.load()
+    W, H = im.size
+    pal = im.getpalette()
+    entries = [tuple(pal[i * 3:i * 3 + 3]) for i in range(len(pal) // 3)]
+    gi = entries.index((0, 170, 0))          # body green
+    wi = entries.index((255, 255, 255))     # belly / eye white
+    blacks = [i for i, e in enumerate(entries) if e == (0, 0, 0)]
+    ki = blacks[1] if len(blacks) > 1 else blacks[0]  # opaque black
+
+    def at(lx, ly):
+        # centre sample of a logical cell; exact for nearest-neighbour upscale
+        sx = min(((2 * lx + 1) * W) // (2 * LOGICAL), W - 1)
+        sy = min(((2 * ly + 1) * H) // (2 * LOGICAL), H - 1)
+        return px[sx, sy]
+
+    detail = []
+    for ly in range(LOGICAL):
+        for lx in range(LOGICAL):
+            if at(lx, ly) != gi:
+                continue
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = ly + dy, lx + dx
+                if 0 <= ny < LOGICAL and 0 <= nx < LOGICAL and at(nx, ny) == wi:
+                    detail.append((lx, ly))
+                    break
+
+    # paint each detail cell block-exact: physical range [ceil(l*L/W) boundaries]
+    for lx, ly in detail:
+        x0 = -(-lx * W // LOGICAL)
+        x1 = min(-(-(lx + 1) * W // LOGICAL) - 1, W - 1)
+        y0 = -(-ly * H // LOGICAL)
+        y1 = min(-(-(ly + 1) * H // LOGICAL) - 1, H - 1)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                px[x, y] = ki
+    return len(detail)
+
+
+def bw_variant(src, dst, remap=None, interior=False):
     im = Image.open(src).convert('P')
     pal = im.getpalette()
     entries = [tuple(pal[i * 3:i * 3 + 3]) for i in range(len(pal) // 3)]
+    n_detail = interior_detail(im) if interior else 0
     if remap:
         entries = [remap.get(e, e) for e in entries]
     try:
@@ -67,7 +128,7 @@ def bw_variant(src, dst, remap=None):
     flat += [0] * (768 - len(flat))
     im.putpalette(flat)
     im.save(dst, transparency=0)
-    return changed
+    return changed, n_detail
 
 
 def main():
@@ -75,9 +136,11 @@ def main():
         remap = REMAPS.get(char)
         for pose in POSES:
             name = f'{char}_{pose}_144'
-            n = bw_variant(os.path.join(IMG, name + '.png'),
-                           os.path.join(IMG, name + '_bw.png'), remap)
-            print(f'wrote {name}_bw.png ({n} outline cells -> white)')
+            n, d = bw_variant(os.path.join(IMG, name + '.png'),
+                              os.path.join(IMG, name + '_bw.png'), remap,
+                              interior=(char == 'yoshi'))
+            extra = f', {d} interior contour cells -> black' if d else ''
+            print(f'wrote {name}_bw.png ({n} outline cells -> white{extra})')
 
 
 if __name__ == '__main__':

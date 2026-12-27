@@ -6,9 +6,9 @@ reference crop (white mushroom cap with three red spots - centre plus both
 sides). Proportions follow user feedback: the face is narrow (8 columns,
 2 rows) and the vest is a 4-row band so the torso reads as a real body
 part; white trouser legs and red-orange feet sit at the bottom. The normal
-pose stands with the feet at the bottom like the other figures; the jump
-pose adds arms sticking out at the sides and legs that splay outward
-toward the feet. A 1-logical-pixel opaque-black outline ring is added around the body (same
+pose stands with the feet at the bottom like the other figures; both poses
+carry the full-width arm row mid-vest, and the jump pose
+splays its legs outward toward the feet. A 1-logical-pixel opaque-black outline ring is added around the body (same
 convention as all other characters), giving an 18x18 logical image that
 is nearest-neighbour upscaled to the physical tier sizes: 67x67
 (emery/gabbro), 47x47 (144 screens), 54x54 (180 screens).
@@ -32,9 +32,10 @@ COLORS = {
 # canonical palette order: 0 transparent, then opaque entries in this order
 ORDER = ['K', 'W', 'R', 'O', 'T']
 
-# Standing pose: narrow 2-row face (rows 7-8), 4-row vest (rows 9-12),
-# white trouser legs with a gap between them (rows 13-14), feet at the
-# bottom (row 15).
+# Standing pose: narrow 2-row face (rows 7-8), 4-row vest with the
+# full-width arm row at row 10 (taken over from the jump pose), white
+# trouser legs with a gap between them (rows 13-14), feet at the bottom
+# (row 15).
 NORMAL = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",
@@ -46,7 +47,7 @@ NORMAL = [
     "....TKTTTTKT....",
     "....TTTKKTTT....",
     "..OOOOOOOOOOOO..",
-    "..OOOOOOOOOOOO..",
+    "OOOOOOOOOOOOOOOO",
     "..OOOOOOOOOOOO..",
     "..OOOOOOOOOOOO..",
     "....WWW..WWW....",
@@ -54,9 +55,9 @@ NORMAL = [
     "....OOO..OOO....",
 ]
 
-# Jump pose: same narrow face and 4-row vest as NORMAL, but with the arms
-# sticking out at the sides (row 10) and the legs splaying outward toward
-# the feet at the bottom (rows 13-15).
+# Jump pose: same narrow face, vest and full-width arm row (row 10) as
+# NORMAL, but the legs splay outward toward the feet at the bottom
+# (rows 13-15).
 JUMP = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",

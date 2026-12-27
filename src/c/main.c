@@ -358,14 +358,14 @@ typedef struct {
 } CharacterResources;
 static const CharacterResources s_characters[CHARACTER_COUNT] = {
 #ifdef PBL_BW
-  // B/W displays map every colour but white to black. Only Yoshi and Toad
+  // B/W displays map every colour but white to black. Yoshi, Toad and Peach
   // need a visible border there; their _BW twins carry a white silhouette
   // border (tools/make_bw_outline.py). The other characters read well
   // without one and keep the shared colour sprites.
   { RESOURCE_ID_IMAGE_MARIO_NORMAL, RESOURCE_ID_IMAGE_MARIO_JUMP },
   { RESOURCE_ID_IMAGE_LUIGI_NORMAL, RESOURCE_ID_IMAGE_LUIGI_JUMP },
   { RESOURCE_ID_IMAGE_BOWSER_NORMAL, RESOURCE_ID_IMAGE_BOWSER_JUMP },
-  { RESOURCE_ID_IMAGE_PEACH_NORMAL, RESOURCE_ID_IMAGE_PEACH_JUMP },
+  { RESOURCE_ID_IMAGE_PEACH_NORMAL_BW, RESOURCE_ID_IMAGE_PEACH_JUMP_BW },
   { RESOURCE_ID_IMAGE_TOAD_NORMAL_BW, RESOURCE_ID_IMAGE_TOAD_JUMP_BW },
   { RESOURCE_ID_IMAGE_YOSHI_NORMAL_BW, RESOURCE_ID_IMAGE_YOSHI_JUMP_BW },
   { RESOURCE_ID_IMAGE_WARIO_NORMAL, RESOURCE_ID_IMAGE_WARIO_JUMP },

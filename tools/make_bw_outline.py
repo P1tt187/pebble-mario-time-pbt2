@@ -29,21 +29,29 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(HERE, '..', 'resources', 'images')
-CHARS = ['yoshi', 'toad']
+CHARS = ['yoshi', 'toad', 'peach']
 POSES = ['normal', 'jump']
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 # per-character palette remaps applied before the border recolour; Toad's
 # orange collar/feet would map to white by luminance on B/W screens and merge
-# into the white cap, so they become black there to keep the shape readable
-REMAPS = {'yoshi': {(0, 170, 0): WHITE}, 'toad': {(255, 170, 85): BLACK}}
+# into the white cap, so they become black there to keep the shape readable.
+# Peach's dress/shoes are remapped to black so the B/W silhouette shows a
+# dark body under a white hair/face/crown head.
+REMAPS = {
+    'yoshi': {(0, 170, 0): WHITE},
+    'toad': {(255, 170, 85): BLACK},
+    'peach': {(200, 40, 120): BLACK, (160, 0, 60): BLACK},
+}
 # character sheets are designed on an 18x18 logical grid (16x16 body plus the
-# 1-logical-pixel outline ring); interior contours are computed on that grid
+# 1-logical-pixel outline ring); interior contours are computed on that grid.
+# Peach has no outline ring and uses a plain 16x16 logical grid.
 LOGICAL = 18
+LOGICAL_BY_CHAR = {'peach': 16}
 
 
-def interior_detail(im):
+def interior_detail(im, logical=LOGICAL):
     """Draw 1-logical-pixel black contours around embedded white regions.
 
     Yoshi's B/W variant remaps his green body to white; his belly and eyes are
@@ -72,8 +80,8 @@ def interior_detail(im):
         return px[sx, sy]
 
     detail = []
-    for ly in range(LOGICAL):
-        for lx in range(LOGICAL):
+    for ly in range(logical):
+        for lx in range(logical):
             if at(lx, ly) != gi:
                 continue
             for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -84,21 +92,21 @@ def interior_detail(im):
 
     # paint each detail cell block-exact: physical range [ceil(l*L/W) boundaries]
     for lx, ly in detail:
-        x0 = -(-lx * W // LOGICAL)
-        x1 = min(-(-(lx + 1) * W // LOGICAL) - 1, W - 1)
-        y0 = -(-ly * H // LOGICAL)
-        y1 = min(-(-(ly + 1) * H // LOGICAL) - 1, H - 1)
+        x0 = -(-lx * W // logical)
+        x1 = min(-(-(lx + 1) * W // logical) - 1, W - 1)
+        y0 = -(-ly * H // logical)
+        y1 = min(-(-(ly + 1) * H // logical) - 1, H - 1)
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
                 px[x, y] = ki
     return len(detail)
 
 
-def bw_variant(src, dst, remap=None, interior=False):
+def bw_variant(src, dst, remap=None, interior=False, logical=LOGICAL):
     im = Image.open(src).convert('P')
     pal = im.getpalette()
     entries = [tuple(pal[i * 3:i * 3 + 3]) for i in range(len(pal) // 3)]
-    n_detail = interior_detail(im) if interior else 0
+    n_detail = interior_detail(im, logical=logical) if interior else 0
     if remap:
         entries = [remap.get(e, e) for e in entries]
     try:
@@ -138,9 +146,10 @@ def main():
         remap = REMAPS.get(char)
         for pose in POSES:
             name = f'{char}_{pose}_144'
+            logical = LOGICAL_BY_CHAR.get(char, LOGICAL)
             n, d = bw_variant(os.path.join(IMG, name + '.png'),
                               os.path.join(IMG, name + '_bw.png'), remap,
-                              interior=(char == 'yoshi'))
+                              interior=(char == 'yoshi'), logical=logical)
             extra = f', {d} interior contour cells -> black' if d else ''
             print(f'wrote {name}_bw.png ({n} outline cells -> white{extra})')
 

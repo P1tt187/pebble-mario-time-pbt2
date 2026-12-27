@@ -418,6 +418,16 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_PEACH_NORMAL_BW",
+          "file": "images/peach_normal_144_bw.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_PEACH_JUMP_BW",
+          "file": "images/peach_jump_144_bw.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_TOAD_NORMAL_180",
           "file": "images/toad_normal_180.png"
         },

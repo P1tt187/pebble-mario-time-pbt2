@@ -3,19 +3,17 @@
 
 Design: 16x16 logical body grid, front-facing, modelled on the user's
 reference crop (white mushroom cap with three red spots - centre plus both
-sides, tan face with two black eyes and a small mouth, red-orange collar,
-white torso, red-orange feet). A 1-logical-pixel opaque-black outline ring
-is added around the body (same convention as all other characters), giving
-an 18x18 logical image that is nearest-neighbour upscaled to the physical
-tier sizes: 67x67 (emery/gabbro), 47x47 (144 screens), 54x54 (180 screens).
+sides, tan face with two black eyes and a small mouth, red-orange vest
+band, white trouser legs, red-orange feet at the bottom). The normal pose
+stands with the feet at the bottom like the other figures; the jump pose
+reuses the earlier splayed-limb design verbatim. A 1-logical-pixel
+opaque-black outline ring is added around the body (same convention as all
+other characters), giving an 18x18 logical image that is nearest-neighbour
+upscaled to the physical tier sizes: 67x67 (emery/gabbro), 47x47 (144
+screens), 54x54 (180 screens).
 
 The reference crop still had leftover dark background on its left edge; that
 is deliberately NOT carried over - the grid below is clean and symmetric.
-The JUMP feet row is built as an expression so its 16-column width cannot
-be miscounted by eye.
-
-Palette index 0 is transparent black; opaque black (outline/eyes/mouth) is
-a separate later palette entry, exactly like the other character sheets.
 """
 from PIL import Image
 import os
@@ -24,16 +22,39 @@ OUT = os.path.join(os.path.dirname(__file__), '..', 'resources', 'images')
 
 # symbol -> RGB; '.' = transparent
 COLORS = {
-    'W': (255, 255, 255),  # cap / torso
+    'W': (255, 255, 255),  # cap / trousers
     'K': (0, 0, 0),         # outline ring, eyes, mouth
     'R': (255, 0, 0),       # cap spots
-    'O': (255, 170, 85),    # collar / feet
+    'O': (255, 170, 85),    # vest / feet
     'T': (255, 204, 170),   # face skin
 }
 # canonical palette order: 0 transparent, then opaque entries in this order
 ORDER = ['K', 'W', 'R', 'O', 'T']
 
+# Standing pose: vest band (rows 10-11), white trouser legs with a gap
+# between them (rows 12-13), feet at the bottom (rows 14-15).
 NORMAL = [
+    "....WWWWWWWW....",
+    "..WWWWWWWWWWWW..",
+    ".WWWWWWWWWWWWWW.",
+    ".WWWWWRRRRWWWWW.",
+    "RRWWWWRRRRWWWWRR",
+    "RRWWWWRRRRWWWWRR",
+    "RRWWWWWWWWWWWWRR",
+    "...TTTTTTTTTT...",
+    "...TTKTTTTKTT...",
+    "...TTTTKKTTTT...",
+    "..OOOOOOOOOOOO..",
+    "..OOOOOOOOOOOO..",
+    "....WWW..WWW....",
+    "....WWW..WWW....",
+    "....OOO..OOO....",
+    "....OOO..OOO....",
+]
+
+# Jump pose: the earlier normal design verbatim (splayed side blobs and
+# small mouth), per the user's choice to keep that look as the jump image.
+JUMP = [
     "....WWWWWWWW....",
     "..WWWWWWWWWWWW..",
     ".WWWWWWWWWWWWWW.",
@@ -50,28 +71,6 @@ NORMAL = [
     "..OOOWWWWWWOOO..",
     "..OOOWWWWWWOOO..",
     "..OOOWWWWWWOOO..",
-]
-
-# JUMP feet row: wide stance, built programmatically (3 + 10 + 3 = 16)
-FOOT_ROW = 'OOO' + 'W' * 10 + 'OOO'
-
-JUMP = [
-    "....WWWWWWWW....",
-    "..WWWWWWWWWWWW..",
-    ".WWWWWWWWWWWWWW.",
-    ".WWWWWRRRRWWWWW.",
-    "RRWWWWRRRRWWWWRR",
-    "RRWWWWRRRRWWWWRR",
-    "RRWWWWWWWWWWWWRR",
-    "...TTTTTTTTTT...",
-    "...TTKTTTTKTT...",
-    "......KKKK......",
-    "..OOOOOOOOOOOO..",
-    "..OOOOOOOOOOOO..",
-    "....WWWWWWWW....",
-    FOOT_ROW,
-    FOOT_ROW,
-    FOOT_ROW,
 ]
 
 def check(grid, name):

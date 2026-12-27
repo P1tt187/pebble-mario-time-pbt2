@@ -423,8 +423,18 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_TOAD_NORMAL_BW",
+          "file": "images/toad_normal_144_bw.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_TOAD_JUMP_180",
           "file": "images/toad_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_TOAD_JUMP_BW",
+          "file": "images/toad_jump_144_bw.png"
         },
         {
           "type": "bitmap",
@@ -433,8 +443,18 @@
         },
         {
           "type": "bitmap",
+          "name": "IMAGE_YOSHI_NORMAL_BW",
+          "file": "images/yoshi_normal_144_bw.png"
+        },
+        {
+          "type": "bitmap",
           "name": "IMAGE_YOSHI_JUMP_180",
           "file": "images/yoshi_jump_180.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_YOSHI_JUMP_BW",
+          "file": "images/yoshi_jump_144_bw.png"
         },
         {
           "type": "bitmap",

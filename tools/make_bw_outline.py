@@ -9,6 +9,14 @@ without it (user decision). B/W screens are 144x168 and therefore load the
 _144 tier; this script writes a white-outlined twin of those sprites: every
 opaque cell that borders transparency (the silhouette border) is recoloured
 to white, interior colours are untouched. main.c picks these via #ifdef PBL_BW.
+
+The B/W stack maps colours to black or white by luminance (>=128 -> white).
+Bowser reads well there because his skin/tan tones land on white and break
+his body into recognisable patches. Yoshi is nearly all green (luma 122), so
+on B/W he collapses into a solid black blob. His B/W variant therefore also
+remaps the green body to white, which turns eyes, mouth and back patches into
+black details on a white silhouette - the same "coloured parts become white"
+effect Bowser gets for free, made explicit for Yoshi.
 """
 from PIL import Image
 import os
@@ -20,12 +28,16 @@ POSES = ['normal', 'jump']
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
+# per-character palette remaps applied before the border recolour
+REMAPS = {'yoshi': {(0, 170, 0): WHITE}}
 
 
-def bw_variant(src, dst):
+def bw_variant(src, dst, remap=None):
     im = Image.open(src).convert('P')
     pal = im.getpalette()
     entries = [tuple(pal[i * 3:i * 3 + 3]) for i in range(len(pal) // 3)]
+    if remap:
+        entries = [remap.get(e, e) for e in entries]
     try:
         w_idx = entries.index(WHITE)
     except ValueError:
@@ -60,10 +72,11 @@ def bw_variant(src, dst):
 
 def main():
     for char in CHARS:
+        remap = REMAPS.get(char)
         for pose in POSES:
             name = f'{char}_{pose}_144'
             n = bw_variant(os.path.join(IMG, name + '.png'),
-                           os.path.join(IMG, name + '_bw.png'))
+                           os.path.join(IMG, name + '_bw.png'), remap)
             print(f'wrote {name}_bw.png ({n} outline cells -> white)')
 
 

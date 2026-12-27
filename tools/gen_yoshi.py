@@ -74,18 +74,25 @@ def check(grid, name):
             assert ch in COLORS or ch == '.', f'{name} row {i}: bad symbol {ch!r}'
 
 def add_outline(grid):
-    """18x18 opaque-black 4-neighbour outline around the 16x16 body."""
+    """18x18 opaque-black 4-neighbour outline around the 16x16 body.
+
+    The ring must be tested against an immutable copy of the body mask:
+    checking neighbours in `out` while mutating it in scan order makes
+    every fresh ring cell seed its scan-order successor, so whole rows
+    cascade into solid black (the bug that turned Yoshi into a blob).
+    """
+    solid = [[grid[y][x] != '.' for x in range(16)] for y in range(16)]
     out = [['.'] * 18 for _ in range(18)]
     for y in range(16):
         for x in range(16):
-            if grid[y][x] != '.':
+            if solid[y][x]:
                 out[y + 1][x + 1] = grid[y][x]
     for y in range(18):
         for x in range(18):
             if out[y][x] == '.':
                 for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    ny, nx = y + dy, x + dx
-                    if 0 <= ny < 18 and 0 <= nx < 18 and out[ny][nx] != '.':
+                    by, bx = y - 1 + dy, x - 1 + dx
+                    if 0 <= by < 16 and 0 <= bx < 16 and solid[by][bx]:
                         out[y][x] = 'K'
                         break
     return out

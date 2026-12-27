@@ -34,8 +34,10 @@ POSES = ['normal', 'jump']
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
-# per-character palette remaps applied before the border recolour
-REMAPS = {'yoshi': {(0, 170, 0): WHITE}}
+# per-character palette remaps applied before the border recolour; Toad's
+# orange collar/feet would map to white by luminance on B/W screens and merge
+# into the white cap, so they become black there to keep the shape readable
+REMAPS = {'yoshi': {(0, 170, 0): WHITE}, 'toad': {(255, 170, 85): BLACK}}
 # character sheets are designed on an 18x18 logical grid (16x16 body plus the
 # 1-logical-pixel outline ring); interior contours are computed on that grid
 LOGICAL = 18

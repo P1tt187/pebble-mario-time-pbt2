@@ -65,3 +65,11 @@ The finished PBW is at `build/Mario Time for PBT2.pbw`. To install on a watch, u
 ## Credits
 
 - Original watchface concept: [pebble-mario](https://github.com/ClusterM/pebble-mario) by [Denis Dzyubenko (ClusterM)](https://github.com/ClusterM) (GPLv2+), color mod by Alexey Avdyukhin. This project is an independent reimplementation for SDK 4.x and is not affiliated with the original authors.
+
+## License
+
+This project is licensed under the **GNU General Public License v2.0 or later (GPL-2.0-or-later)**. See [`COPYING`](COPYING).
+
+It is based on / inspired by [pebble-mario](https://github.com/ClusterM/pebble-mario) (GPLv2+): Copyright (C) 2013 Denis Dzyubenko, Copyright (C) 2015 Alexey Avdyukhin. Some assets (Mario/Bowser/Luigi sprites and icons) were taken from that project and remain under GPLv2+.
+
+The bundled fonts (`Gamegirl Classic`, `Emulogic` by ck! / freakyfonts.de) are third-party fonts with their own license terms (not GPL); see the font metadata.

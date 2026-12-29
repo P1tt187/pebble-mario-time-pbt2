@@ -4,7 +4,6 @@
 // Original concept: Denis Dzyubenko; color mod: Alexey Avdyukhin (GPLv2+).
 
 #include <pebble.h>
-#include <stdlib.h>
 
 #define BLOCK_SIZE 70
 #define MARIO_SIZE 67
@@ -34,11 +33,16 @@
 #define PERSIST_WEATHER_TEMPERATURE 11
 #define PERSIST_TEMP_UNITS 12
 #define PERSIST_RANDOM_CHARACTER 13
+#define PERSIST_RANDOM_SEED 14
 
 // Number of selectable characters (Mario, Luigi, Bowser, Peach, Toad,
 // Yoshi, Wario); used for the random-character mode, which rerolls on
 // every background change. Keep in sync with the config page dropdown.
 #define CHARACTER_COUNT 7
+
+// Random-character mode strongly prefers a different character on each
+// reroll, while still allowing the same one to come up again.
+#define RANDOM_CHAR_CHANGE_PERCENT 85
 
 // Static per-variant layout: every screen resolution gets hand-tuned values
 // instead of proportional scaling. Proportional scaling distorted the pixel
@@ -237,6 +241,7 @@ static bool s_vibe_hour = false;
 static int s_background_mode = 0;   // 0=auto, 1=day, 2=night, 3=underground, 4=castle
 static int s_character = 0;         // index into s_characters
 static bool s_random_character = false;
+static uint32_t s_rng_state = 0;    // xorshift32 state, persisted across restarts
 static uint32_t s_bg_last_res = 0;  // last background resource id, for change detection
 static bool s_bg_first_load = true;
 
@@ -389,6 +394,39 @@ static void load_character(void) {
   APP_LOG(APP_LOG_LEVEL_INFO, "char: mode=%d normal=%s jump=%s",
           s_character, s_mario_normal_bmp ? "ok" : "NULL", s_mario_jump_bmp ? "ok" : "NULL");
   layer_mark_dirty(s_mario_layer);
+}
+
+static uint32_t next_random_u32(void) {
+  if (s_rng_state == 0) {
+    // Mix clock, persisted state and battery charge so app starts that are
+    // only seconds apart do not produce the same first draw.
+    uint32_t seed = (uint32_t)time(NULL);
+    if (persist_exists(PERSIST_RANDOM_SEED)) {
+      seed ^= (uint32_t)persist_read_int(PERSIST_RANDOM_SEED) * 2654435761u;
+    }
+    seed ^= (uint32_t)battery_state_service_peek().charge_percent << 16;
+    s_rng_state = seed ? seed : 0x9e3779b9u;
+  }
+  s_rng_state ^= s_rng_state << 13;
+  s_rng_state ^= s_rng_state >> 17;
+  s_rng_state ^= s_rng_state << 5;
+  return s_rng_state;
+}
+
+// Pick a character for random mode: 85% of rerolls force a different one
+// (uniform over the other 6), 15% roll freely over all 7. Repeats stay
+// possible (~2% overall) while the chance of a change rises to ~98%.
+static int pick_random_character(void) {
+  int current = (s_character >= 0 && s_character < CHARACTER_COUNT) ? s_character : 0;
+  int next;
+  if ((next_random_u32() % 100) < RANDOM_CHAR_CHANGE_PERCENT) {
+    int offset = 1 + (int)(next_random_u32() % (CHARACTER_COUNT - 1));
+    next = (current + offset) % CHARACTER_COUNT;
+  } else {
+    next = (int)(next_random_u32() % CHARACTER_COUNT);
+  }
+  persist_write_int(PERSIST_RANDOM_SEED, (int)s_rng_state);
+  return next;
 }
 
 static void load_weather_icon(void) {
@@ -696,7 +734,7 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   update_time(tick_time, true);
   if (units_changed & HOUR_UNIT) {
     if (load_background() && s_random_character) {
-      s_character = rand() % CHARACTER_COUNT;
+      s_character = pick_random_character();
       persist_write_int(PERSIST_CHARACTER, s_character);
     }
     load_character();
@@ -784,7 +822,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     persist_write_bool(PERSIST_RANDOM_CHARACTER, s_random_character);
     if (s_random_character && !was_random) {
       // Roll once when random mode is enabled so it never falls back to Mario.
-      s_character = rand() % CHARACTER_COUNT;
+      s_character = pick_random_character();
       persist_write_int(PERSIST_CHARACTER, s_character);
       load_character();
     }
@@ -820,7 +858,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
 
   if (changed_bg) {
     if (load_background() && s_random_character) {
-      s_character = rand() % CHARACTER_COUNT;
+      s_character = pick_random_character();
       persist_write_int(PERSIST_CHARACTER, s_character);
       load_character();
     }
@@ -966,7 +1004,6 @@ static void window_unload(Window *window) {
 }
 
 static void init(void) {
-  srand(time(NULL));
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers){
     .load = window_load,

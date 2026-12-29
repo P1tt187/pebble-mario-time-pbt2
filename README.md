@@ -36,6 +36,18 @@ Runs on all 7 Pebble platforms, including the round models:
 
 ![Characters and backgrounds](preview_showcase.gif)
 
+## Minute-jump animation by platform
+
+| Platform | Jump preview |
+| --- | --- |
+| `emery` | ![Emery jump](preview_jump_emery.gif) |
+| `gabbro` | ![Gabbro jump](preview_jump_gabbro.gif) |
+| `chalk` | ![Chalk jump](preview_jump_chalk.gif) |
+| `basalt` | ![Basalt jump](preview_jump_basalt.gif) |
+| `diorite` | ![Diorite jump](preview_jump_diorite.gif) |
+| `aplite` | ![Aplite jump](preview_jump_aplite.gif) |
+| `flint` | ![Flint jump](preview_jump_flint.gif) |
+
 ## Build and emulate
 
 ```bash
